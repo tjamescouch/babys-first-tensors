@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Baby’s First Tensors — An Interactive .sel Picture Book</title>
+  <meta name="description" content="An interactive mid-century modern illustrated picture book from one glowing scalar number to 3D tensor clouds, gradients, molecules, and @ selection—powered by Selection Calculus (.sel)." />
+  <meta property="og:title" content="Baby’s First Tensors — Interactive .sel Picture Book" />
+  <meta property="og:description" content="From one glowing number to 3D cloud tensors and @ selection: read, touch, play, listen aloud, or print on paper." />
+  <meta property="og:image" content="https://tjamescouch.github.io/babys-first-tensors/hero.png" />
+  <meta name="theme-color" content="#0d1321" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1321'/%3E%3Ccircle cx='22' cy='24' r='9' fill='%23f4b942'/%3E%3Ccircle cx='43' cy='22' r='7' fill='%234bb3a7'/%3E%3Ccircle cx='34' cy='43' r='8' fill='%23e86a58'/%3E%3Cpath d='M28 28 L38 24 M26 31 L31 37 M40 28 L36 36' stroke='%23f7f1e3' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar no-print" aria-label="Storybook Controls">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <div>
+        <h1 class="brand-title">Baby’s First Tensors</h1>
+        <p class="brand-sub">An Interactive Picture Book Powered by <code>.sel</code></p>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <div class="mode-switch" role="group" aria-label="Reading Mode">
+        <button id="btn-mode-kid" class="mode-btn active" type="button" aria-pressed="true" title="Warm rhyming picture-book story">
+          🧸 Kid Mode
+        </button>
+        <button id="btn-mode-scientist" class="mode-btn" type="button" aria-pressed="false" title="Live Selection Calculus (.sel) equations &amp; exact tensor indices">
+          🔭 Parent / Scientist <code>.sel</code>
+        </button>
+      </div>
+
+      <button id="btn-read-aloud" class="action-btn" type="button" aria-pressed="false" title="Read this spread aloud">
+        <span id="read-aloud-icon" aria-hidden="true">🔊</span>
+        <span id="read-aloud-label">Read Aloud</span>
+      </button>
+
+      <button id="btn-print-book" class="action-btn action-btn-secondary" type="button" title="Print all 8 illustrated spreads on paper or save as PDF">
+        🖨️ Print Book
+      </button>
+
+      <a class="action-btn action-btn-ghost" href="https://github.com/tjamescouch/babys-first-tensors" target="_blank" rel="noopener noreferrer" title="View source &amp; sel/book.sel on GitHub">
+        GitHub ↗
+      </a>
+    </div>
+  </header>
+
+  <main class="stage no-print" id="interactive-stage">
+    <article class="book-open" id="book-spread" aria-live="polite">
+      <!-- Left Leaf: Illustrated Plate + Rhyme + Optional .sel Equation Card -->
+      <section class="book-leaf leaf-left">
+        <div class="leaf-header">
+          <span class="page-pill" id="spread-page-num">Page 1 of 8</span>
+          <span class="rank-pill" id="spread-rank-badge">Rank 0 · Scalar</span>
+          <code class="shape-pill" id="spread-shape-badge">temp : ℝ</code>
+        </div>
+
+        <div class="plate-frame">
+          <img id="spread-image" src="art/page1.png" alt="Storybook illustration" width="800" height="800" />
+        </div>
+
+        <div class="story-copy">
+          <h2 id="spread-title" class="spread-title">One Little Number</h2>
+          <p id="spread-subtitle" class="spread-subtitle">A cozy glowing scalar in a starry night cabin</p>
+          <div id="spread-rhyme" class="rhyme-stanza"></div>
+        </div>
+
+        <div id="scientist-drawer" class="scientist-card" hidden>
+          <div class="scientist-card-head">
+            <span class="scientist-tag">Selection Calculus · <code>sel/book.sel</code></span>
+            <code id="spread-sel-unicode" class="sel-unicode"></code>
+          </div>
+          <pre class="sel-code"><code id="spread-sel-code"></code></pre>
+          <p id="spread-scientist-note" class="scientist-note"></p>
+        </div>
+      </section>
+
+      <!-- Center Spine Crease -->
+      <div class="book-spine" aria-hidden="true"></div>
+
+      <!-- Right Leaf: Tactile Interactive .sel Toy + Live Tensor Readout -->
+      <section class="book-leaf leaf-right">
+        <div class="toy-header">
+          <span class="toy-prompt-icon" aria-hidden="true">👆</span>
+          <p id="spread-kid-prompt" class="toy-prompt">Slide or drag the thermometer on the right to warm up the lantern &amp; cocoa!</p>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="toy-canvas" width="560" height="420" aria-label="Interactive tensor sandbox"></canvas>
+        </div>
+
+        <div id="toy-controls" class="toy-controls" aria-label="Interactive controls"></div>
+
+        <div class="witness-bar" aria-live="polite">
+          <div class="witness-label">
+            <span class="witness-dot" aria-hidden="true"></span>
+            <span id="witness-title">Live Tensor Witness</span>
+          </div>
+          <code id="witness-readout" class="witness-code">temp = 310.0 K · glow = 0.56</code>
+        </div>
+      </section>
+    </article>
+
+    <nav class="page-nav" aria-label="Page Navigation">
+      <button id="btn-prev" class="nav-arrow" type="button" aria-label="Previous Page">
+        ← Prev
+      </button>
+      <div id="page-dots" class="page-dots" role="tablist" aria-label="Choose a spread"></div>
+      <button id="btn-next" class="nav-arrow" type="button" aria-label="Next Page">
+        Next →
+      </button>
+    </nav>
+    <p class="nav-hint">Tip: Use <kbd>←</kbd> <kbd>→</kbd> arrow keys or swipe across the book to turn pages · Toggle <strong>Parent / Scientist <code>.sel</code></strong> anytime!</p>
+  </main>
+
+  <!-- Dedicated Complete 8-Spread Print Edition (@media print) -->
+  <section id="print-edition" class="print-only" aria-label="Printable 8-Page Storybook Edition"></section>
+
+  <script type="module" src="book-app.mjs"></script>
+</body>
+</html>

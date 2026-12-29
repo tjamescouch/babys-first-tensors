@@ -1,0 +1,16 @@
+{
+  "name": "babys-first-tensors",
+  "version": "1.0.0",
+  "description": "Baby's First Tensors — An interactive illustrated picture book from one glowing number to 3D tensor clouds and @ selection, powered by .sel",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://tjamescouch.github.io/babys-first-tensors/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tjamescouch/babys-first-tensors.git"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "serve": "npx --yes serve viewer"
+  }
+}

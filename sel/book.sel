@@ -1,0 +1,49 @@
+-- ============================================================================
+-- Baby's First Tensors — Canonical Selection Calculus (.sel) Companion
+-- Every interactive spread in viewer/ computes these exact equations!
+-- ============================================================================
+
+-- Page 1: Rank 0 (A Scalar) — One Little Number
+temp : R
+temp = 310.0
+lantern_glow(T) = (T - 260.0) / 90.0
+
+-- Page 2: Rank 1 (A Vector) — An Arrow That Knows Where To Go
+wind : R[2]
+wind = [1.8, 1.4]
+wind_speed(w) = ||w||
+kite_pos(w) = 0.72 * w
+
+-- Page 3: Rank 2 (A Matrix) — A Quilt Full of Squares
+M : R[2, 2]
+M = [[1.15, 0.25], [-0.10, 1.05]]
+quilt_step(A, p) = A p
+quilt_area(A) = A[0, 0] * A[1, 1] - A[0, 1] * A[1, 0]
+
+-- Page 4: Rank 3 (A 3D Tensor) — A Cube Made of Clouds
+cloud : R[4, 4, 3]
+cloud_puff(x, y, z) = exp(-0.45 * ((x - 1.5)^2 + (y - 1.5)^2 + (z - 1.0)^2))
+cloud_shear(x, z, shear) = x + shear * z
+
+-- Page 5: Tensor Fields — An Ocean of Arrows Everywhere
+swirl : R
+swirl = 1.1
+vel(x, y) = [-swirl * y, swirl * x]
+
+-- Page 6: Slopes & Gradients ('[x]) — Which Way Is Downhill?
+hill(x) = 0.14 * x^4 - 0.55 * x^2 + 0.22 * x + 0.90
+slope(x) = '[x] hill(x)
+downhill_push(x) = -('[x] hill(x))
+
+-- Page 7: Springs & Molecules — Everything Is Balls on Springs
+k_bond : R
+k_bond = 12.0
+r0 : R
+r0 = 1.15
+spring_energy(r) = k_bond * (r - r0)^2
+water_energy(r1, r2, cos_theta) = k_bond * (r1 - r0)^2 + k_bond * (r2 - r0)^2 + 4.5 * (cos_theta + 0.25)^2
+
+-- Page 8: The @ Secret (Selection) — Nature Picks the Comfiest Valley
+energy(x) = 0.18 * (x - 0.65)^4 + 0.42 * (x - 0.65)^2 - 0.16 * x + 0.55
+coziest = @[x: R] energy(x)
+coziest via lbfgs
