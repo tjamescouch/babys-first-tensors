@@ -1,15 +1,15 @@
 # babys-first-tensors
 
-an interactive, museum-grade illustrated children's picture book and tactile mathematical toybox taking readers from one glowing scalar number to `3`D cloud tensors, vector fields, gradients (`'[x]`), spring-mass molecules, and nature's `@` selection principle—backed on every spread by real Selection Calculus (`.sel`).
+interactive illustrated picture book and tactile mathematical toybox guiding readers from one scalar number to 3d cloud tensors, vector fields, gradients (`'[x]`), spring-mass molecules, and `@` selection—backed on every spread by real selection calculus (`.sel`).
 
 ## components
 
-- [illustrated-storybook](components/illustrated-storybook.md) - `8`-spread mid-century geometric picture book, dual-audience reader toggle (rhyming story vs. live `.sel` tensor inspector), web speech narration, and `@media print` printable book layout
-- [interactive-sel-sandboxes](components/interactive-sel-sandboxes.md) - real-time deterministic canvas toys and lowered Selection Calculus mathematics (`sel/book.sel`) powering every spread from rank `0` scalars to `@` optimization
+- [illustrated-storybook](components/illustrated-storybook.md) - 8-spread illustrated picture book, kid/scientist audience toggle, read-aloud narration, and printable book layout
+- [interactive-sel-sandboxes](components/interactive-sel-sandboxes.md) - tactile 60 fps canvas toys and lowered selection calculus mathematics (`sel/book.sel`) from rank 0 scalars to `@` energy minimization
 
 ## behaviors
 
-- [read-play-and-print](behaviors/read-play-and-print.md) - page-turning keyboard/touch flow, tactile tensor manipulation, live `.sel` witness updates, read-aloud lifecycle, and paper/PDF book printing
+- [read-play-and-print](behaviors/read-play-and-print.md) - page navigation, tactile tensor manipulation, live `.sel` witness updates, read-aloud lifecycle, and paper/pdf book printing
 
 ## constraints
 

@@ -1,22 +1,32 @@
 # illustrated-storybook
 
-`8`-spread interactive picture book uniting mid-century modern geometric illustrations, rhyming verse for young readers, live Selection Calculus notation for curious parents and scientists, gentle read-aloud narration, and an archival `@media print` layout.
+8-spread interactive picture book uniting mid-century geometric illustrations, rhyming verse for young readers, live selection calculus notation for parents and scientists, read-aloud narration, and a printable book layout.
 
 ## state
 
-- current spread index (`0..7`, synced with URL hash `#page-1` .. `#page-8` for direct deep-linking and bookmarking)
-- reading lens mode (`"kid"` for warm rhyming picture-book stanzas and tactile prompts, `"scientist"` for live `.sel` formulas, tensor rank/shape badges, and real-time coordinate witnesses)
-- narration state (`speaking`, active `SpeechSynthesisUtterance`, automatic cancellation on spread transition, mode toggle, or `pagehide`/`beforeunload`)
-- `8` bespoke text-free storybook plates (`viewer/art/page1.png` .. `viewer/art/page8.png`) plus panoramic cover banner (`viewer/hero.png`) rendered in a unified `5`-tone archival palette (midnight navy `#0d1321`, warm cream `#f7f1e3`, goldenrod `#f4b942`, coral `#e86a58`, and seafoam teal `#4bb3a7`)
+- current spread index (`0..7`, synchronized with URL hash `#page-1` .. `#page-8` for bookmarking and deep-linking)
+- active audience lens (`kid` for four-line rhyming stanzas and tactile prompts, `scientist` for verbatim `.sel` formulas, tensor rank/shape badges, and live numerical witnesses)
+- read-aloud narration state (active utterance and automatic cancellation on spread turn, lens toggle, or tab unload)
+- `8` bespoke text-free storybook plates (`viewer/art/page1.png` .. `viewer/art/page8.png`) plus `1280 x 640` panoramic cover banner (`viewer/hero.png`)
 
 ## capabilities
 
-- present each tensor concept as a physical two-page open picture-book spread pairing its illustrated plate and story text on the left leaf with its live interactive Selection Calculus toy on the right leaf
-- switch seamlessly between **Kid Mode** (rhyming couplets and intuitive physical metaphors) and **Curious Parent / Scientist Mode** (exact `.sel` equations from `sel/book.sel`, tensor rank `0..3` shape inspectors, and live numerical readouts)
-- narrate the active spread aloud via browser `speechSynthesis` with calm storybook pacing and clean lifecycle teardown whenever the reader flips pages or closes the tab
-- reformat all `8` spreads cleanly via `@media print` and the **Print Book** action into crisp, ink-friendly printable pages showing every illustration, rhyme, `.sel` equation, and tensor diagram without UI chrome clipping
+- present each tensor concept as an open two-leaf picture-book spread pairing its illustrated plate and four-line rhyme on the left leaf with its live Selection Calculus toy on the right leaf
+- switch seamlessly between Kid Mode and Parent / Scientist Mode without resetting the reader's active toy coordinates
+- narrate the active spread aloud with calm storybook pacing and halt speech immediately whenever the reader turns a page or leaves the tab
+- lay out the cover and all `8` spreads sequentially onto ink-friendly cream pages for paper or PDF printing (`Print Book`) without scrollbars or floating controls
+- extend the storybook with four advanced spreads illustrating natural vibration modes, sliding picture filters, soft-selection spotlights, and energy-conserving orbits [not-implemented: Chapters 9–12 covering matrix eigenvalues (natural drum vibrations), convolution filters, attention spotlights, and reversible symplectic leaps]
 
 ## interfaces
 
-- mounts inside `viewer/index.html` via `viewer/book-app.mjs` and `viewer/styles.css`
-- consumes spread metadata, rhymes, and lowered `.sel` evaluators exported by [interactive-sel-sandboxes](interactive-sel-sandboxes.md) (`viewer/sel-engine.mjs`)
+exposes:
+- static browser picture book at `viewer/index.html` with `#page-1` .. `#page-8` deep links, keyboard arrow navigation, touch swipes, read-aloud toggle, and print trigger
+
+depends on:
+- [interactive-sel-sandboxes](interactive-sel-sandboxes.md) for spread metadata, stanzas, and lowered `.sel` tensor evaluators
+
+## invariants
+
+- every spread contains exactly `4` rhyming lines, a valid PNG plate (`> 50 KB`, zero baked-in text), and a matching `.sel` formula card
+- active speech synthesis always stops immediately upon page navigation or tab unload so orphaned audio never persists
+- narrow mobile viewports and reduced-motion preferences stack spreads cleanly with `>= 44 px` touch targets and non-strobing motion
