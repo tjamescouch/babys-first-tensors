@@ -9,7 +9,7 @@ interactive illustrated picture book and tactile mathematical toybox guiding rea
 
 ## series
 
-- [series](series.md) - what makes a book one of these, and the seven books that could come next
+- [series](series.md) - what makes a book one of these, how the books grow up with the child, and the seven that could come next
 
 ## behaviors
 
