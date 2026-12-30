@@ -121,18 +121,15 @@ test("boats keep their distance from the middle until stirred, and never leave t
 
 test("with reduced motion nothing moves by itself, and a moved toy settles without bouncing", options, async () => {
   for (let page = 1; page <= 8; page++) {
-    await reading(`#page-${page}`, { calm: true }, async (p) => {
-      await sleep(300);
-      const first = await p.run(picture);
-      await sleep(400);
-      assert.equal(await p.run(picture), first, `page ${page} moves by itself`);
+    // Compares two frames a second apart by the page's own clock, however busy the computer is. They start at the
+    // second frame, because Chrome smooths page 8's dashed line a little differently in the first one it paints.
+    const moves = `(() => { step(1); ${picture}; step(1); const first = ${picture}; step(60); return ${picture} !== first; })()`;
+    await reading(`#page-${page}`, { calm: true, before: CLOCK }, async (p) => {
+      assert.equal(await p.run(moves), false, `page ${page} moves by itself`);
     });
-    await reading(`#page-${page}`, {}, async (p) => {
-      const first = await p.run(picture);
-      await sleep(300);
-      const moves = (await p.run(picture)) !== first;
+    await reading(`#page-${page}`, { before: CLOCK }, async (p) => {
       // Pages 3 and 4 have nothing that moves alone, and page 6's marble waits to be let go
-      assert.equal(moves, ![3, 4, 6].includes(page), `page ${page} without the setting`);
+      assert.equal(await p.run(moves), ![3, 4, 6].includes(page), `page ${page} without the setting`);
     });
   }
   // Each of these overshoots and comes back when motion is not reduced
@@ -342,6 +339,26 @@ test("Kid Mode hides the formula card, badges and readout, and changing mode kee
     await p.run(press("btn-mode-kid"));
     assert.deepEqual(await p.run(shown), [false, false, false, false]);
   });
+});
+
+test("in Kid Mode no toy has numbers written on it, and the lantern says how warm it is in words", options, async () => {
+  const written = `
+    window.wrote = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (words, ...at) { wrote.push(words); return fillText.call(this, words, ...at); };`;
+  const now = "(() => { wrote.length = 0; step(1); return wrote; })()";
+  for (let page = 1; page <= 8; page++) {
+    await reading(`#page-${page}`, { before: CLOCK + written }, async (p) => {
+      assert.deepEqual((await p.run(now)).filter((words) => /[0-9]/.test(words)), [], `page ${page}`);
+      if (page > 1) return;
+      for (const [temp, word] of [[273, "Frosty"], [310, "Cozy"], [342, "Toasty"]]) {
+        await p.run(`document.querySelector("[data-temp='${temp}']").click()`);
+        assert.deepEqual(await p.run(now), [word]);
+      }
+      await p.run(press("btn-mode-scientist"));
+      assert.deepEqual(await p.run(now), ["342.0 K"]);
+    });
+  }
 });
 
 test("prints the whole book on 6 cream sheets", options, async () => {

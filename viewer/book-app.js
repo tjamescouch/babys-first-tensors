@@ -728,7 +728,7 @@ function syncCanvasResolution() {
     els.canvas.width = targetW;
     els.canvas.height = targetH;
   }
-  return { w: rect.width || 560, h: rect.height || 420, dpr };
+  return { w: rect.width || 560, h: rect.height || 420 };
 }
 
 function getCanvasPointer(evt) {
@@ -1011,9 +1011,12 @@ function renderSpread1(w, h, dt) {
   ctx.stroke();
 
   ctx.fillStyle = PALETTE.cream;
-  ctx.font = "700 14px ui-monospace, monospace";
+  const kid = state.mode === "kid";
+  ctx.font = kid ? "700 16px system-ui, sans-serif" : "700 14px ui-monospace, monospace";
   ctx.textAlign = "center";
-  ctx.fillText(`${T.toFixed(1)} K`, tx, topY - 12);
+  // The same words as the buttons, each up to halfway to the next one
+  const word = T < 291.5 ? "Frosty" : T < 326 ? "Cozy" : "Toasty";
+  ctx.fillText(kid ? word : `${T.toFixed(1)} K`, tx, topY - 12);
 
   setReadout(`temp = ${T.toFixed(1)} K (rank 0) · lantern_glow(T) = ${glow.toFixed(3)}`);
 }
@@ -1700,9 +1703,10 @@ function frame(now) {
   lastTs = now;
   if (!lessMotion.matches) state.time += dt; // twinkling, waves and bobbing
 
-  const { w, h, dpr } = syncCanvasResolution();
+  const { w, h } = syncCanvasResolution();
   ctx.save();
-  ctx.scale(dpr, dpr);
+  // Fills the last row and column too when the size is not a whole number of pixels
+  ctx.scale(els.canvas.width / w, els.canvas.height / h);
 
   switch (state.spreadIdx) {
     case 0:
