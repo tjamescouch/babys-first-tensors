@@ -13,6 +13,7 @@
   --coral-deep: #c64b3a;
   --teal: #4bb3a7;
   --teal-deep: #267f75;
+  --teal-ink: #165952;
   --radius-book: 22px;
   --radius-card: 14px;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -70,6 +71,10 @@ input[type="range"] {
 
 [data-mode="kid"] :is(.sci, .rank-pill, .shape-pill, .witness-bar) {
   display: none;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 /* Top Bar */
@@ -634,6 +639,52 @@ input[type="range"] {
   padding: 1px 6px;
   font-family: var(--font-mono);
   font-size: 0.76rem;
+}
+
+/* The Shelf */
+.shelf-title {
+  margin: 14px 0 18px;
+  font-family: var(--font-serif);
+  font-size: 1.62rem;
+}
+
+.shelf-books {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+}
+
+.shelf-book {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  padding: 14px 14px 18px;
+  background: var(--cream-paper);
+  color: var(--ink);
+  border-radius: var(--radius-book);
+  box-shadow: 0 8px 0 #d9ccb2;
+  text-decoration: none;
+}
+
+.shelf-book img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-card);
+  margin-bottom: 8px;
+}
+
+.shelf-book strong {
+  font-family: var(--font-serif);
+  font-size: 1.38rem;
+}
+
+.shelf-age {
+  font-weight: 700;
+  color: var(--teal-ink);
 }
 
 .print-only {

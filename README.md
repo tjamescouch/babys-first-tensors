@@ -68,6 +68,8 @@ npx serve viewer
 
 The tests also run `sel/book.sel` itself, which needs `pip install selection-calculus`. Without it, that one check is skipped on your machine; CI always runs it.
 
+`viewer/reader.js` opens any book and `viewer/tensors.js` is this one. A new book calls `Reader.addBook` and then appears on [the shelf](https://tjamescouch.github.io/babys-first-tensors/#shelf).
+
 Architecture and behavioral invariants live in [`owl/product.md`](owl/product.md) and [`owl/constraints.md`](owl/constraints.md).
 
 ## License
