@@ -7,7 +7,7 @@ mathematical fidelity, visual craft, accessibility, zero-build portability, and 
 > every interactive toy in `viewer/` must compute real tensor mathematics matching `sel/book.sel`—never canned animations or disconnected fake numbers.
 
 - author all canonical spread equations in `sel/book.sel` using valid Selection Calculus syntax (`R`, `R[2]`, `R[2, 2]`, `R[4, 4, 3]`, `\x. ...`, `'[x]`, `+[i]`, and `@[x: R]`)
-- verify numerical equivalence (`< 1e-6` error) between `sel/book.sel` semantics and `viewer/sel-engine.mjs` in `tests/book.test.mjs` across scalar, vector, matrix, `3`D tensor, vector field, gradient, spring-molecule, and `@` selection laws [partial: the tests check the browser maths against written-down answers and look for `12` phrases in `sel/book.sel`; they never run it]
+- verify numerical equivalence (`< 1e-6` error) between `sel/book.sel` semantics, as the sel runtime runs it, and `viewer/sel-engine.js` across scalar, vector, matrix, `3`D tensor, vector field, gradient, spring-molecule, and `@` selection laws
 
 ## storybook art and typography
 
@@ -17,14 +17,14 @@ mathematical fidelity, visual craft, accessibility, zero-build portability, and 
 
 ## accessibility
 
-- every button, link, slider and page dot is at least `44 x 44 px` [partial: most are `16` to `42 px` tall]
-- `prefers-reduced-motion: reduce` stills everything the reader did not start, and lets a toy they moved settle without bouncing; nothing ever strobes [not-implemented: the setting is never read]
-- every place a finger can drag a toy to, the keyboard can reach too [partial: page 1's thermometer can; pages 2 to 8 offer only their buttons and sliders]
-- a screen reader hears each page's title, picture, rhyme and prompt once, and a toy's new value once it settles [not-implemented: the toy canvas has no role, and its live readout is rewritten about `60` times a second]
-- text stands out from its background by at least `4.5:1` [partial: white on coral buttons is `3.2:1`]
+- every button, link, slider and page dot is at least `44 x 44 px`
+- `prefers-reduced-motion: reduce` stills everything the reader did not start, and lets a toy they moved settle without bouncing; nothing ever strobes
+- every place a finger can drag a toy to, the keyboard can reach too
+- a screen reader hears each page's title, picture, rhyme and prompt once, and a toy's new value once it settles
+- text stands out from its background by at least `4.5:1`
 
 ## zero-dependency browser runtime and ci
 
-- run `viewer/` directly as dependency-free ES modules (`HTML5`, `CSS3`, `Canvas 2D`, Web Speech API, `ES2022`) requiring zero bundler step, zero external CDN scripts, and zero runtime console errors [partial: it needs a web server; opened straight from disk, Chrome blocks the script and the book stays on an empty page 1]
-- validate `.sel` equations, `owl/` relative links, PNG dimensions, and headless browser rendering via `node --test tests/*.test.mjs` [partial: links in `owl/series.md` are not checked]
+- run `viewer/` directly, from a web server or opened straight from disk, as dependency-free plain scripts (`HTML5`, `CSS3`, `Canvas 2D`, Web Speech API, `ES2022`) requiring zero bundler step, zero external CDN scripts, and zero runtime console errors
+- validate `.sel` equations, `owl/` relative links, PNG dimensions, and headless browser rendering via `node --test tests/*.test.mjs`
 - license all code, `.sel` formulas, prose, and bespoke illustrations under MIT (`LICENSE`)

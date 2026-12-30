@@ -45,10 +45,14 @@
         GitHub ↗
       </a>
     </div>
+    <p id="reader-note" class="reader-note" role="status"></p>
   </header>
 
+  <!-- Says each page once when it turns, and a toy's new value once it settles -->
+  <div id="announcer" class="visually-hidden" role="status" aria-atomic="true"></div>
+
   <main class="stage no-print" id="interactive-stage">
-    <article class="book-open" id="book-spread" aria-live="polite">
+    <article class="book-open" id="book-spread">
       <!-- Left Leaf: Illustrated Plate + Rhyme + Optional .sel Equation Card -->
       <section class="book-leaf leaf-left">
         <div class="leaf-header">
@@ -84,16 +88,17 @@
       <section class="book-leaf leaf-right">
         <div class="toy-header">
           <span class="toy-prompt-icon" aria-hidden="true">👆</span>
-          <p id="spread-kid-prompt" class="toy-prompt">Slide or drag the thermometer on the right to warm up the lantern &amp; cocoa!</p>
+          <p id="spread-kid-prompt" class="toy-prompt">Slide up the warmth to make the lantern glow!</p>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="toy-canvas" width="560" height="420" aria-label="Interactive tensor sandbox"></canvas>
+          <canvas id="toy-canvas" width="560" height="420" tabindex="0" role="application" aria-label="Toy" aria-describedby="toy-keys"></canvas>
         </div>
+        <p id="toy-keys" class="toy-keys"></p>
 
-        <div id="toy-controls" class="toy-controls" aria-label="Interactive controls"></div>
+        <div id="toy-controls" class="toy-controls" role="group" aria-label="Toy buttons"></div>
 
-        <div class="witness-bar" aria-live="polite">
+        <div class="witness-bar">
           <div class="witness-label">
             <span class="witness-dot" aria-hidden="true"></span>
             <span id="witness-title">Live Tensor Witness</span>
@@ -107,17 +112,18 @@
       <button id="btn-prev" class="nav-arrow" type="button" aria-label="Previous Page">
         ← Prev
       </button>
-      <div id="page-dots" class="page-dots" role="tablist" aria-label="Choose a spread"></div>
+      <div id="page-dots" class="page-dots" role="group" aria-label="Choose a spread"></div>
       <button id="btn-next" class="nav-arrow" type="button" aria-label="Next Page">
         Next →
       </button>
     </nav>
-    <p class="nav-hint">Tip: Use <kbd>←</kbd> <kbd>→</kbd> arrow keys or swipe across the book to turn pages · Toggle <strong>Parent / Scientist <code>.sel</code></strong> anytime!</p>
+    <p class="nav-hint">Tip: Use <kbd>←</kbd> <kbd>→</kbd> arrow keys or swipe across the picture to turn pages, or press <kbd>Tab</kbd> to reach the toy and move it with the same keys · Toggle <strong>Parent / Scientist <code>.sel</code></strong> anytime!</p>
   </main>
 
   <!-- Dedicated Complete 8-Spread Print Edition (@media print) -->
   <section id="print-edition" class="print-only" aria-label="Printable 8-Page Storybook Edition"></section>
 
-  <script type="module" src="book-app.mjs"></script>
+  <script src="sel-engine.js"></script>
+  <script src="book-app.js"></script>
 </body>
 </html>

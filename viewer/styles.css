@@ -37,6 +37,41 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Anything a finger presses is at least this big, each way */
+button,
+.action-btn,
+input[type="range"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.book-leaf :focus-visible {
+  outline-color: var(--navy);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Kid Mode keeps the grown-ups' numbers and symbols out of sight */
+.sci {
+  font-style: normal;
+}
+
+[data-mode="kid"] :is(.sci, .rank-pill, .shape-pill, .witness-bar) {
+  display: none;
+}
+
 /* Top Bar */
 .topbar {
   max-width: 1260px;
@@ -154,7 +189,7 @@ body {
 .action-btn[aria-pressed="true"] {
   background: var(--coral);
   border-color: var(--coral);
-  color: #fff;
+  color: var(--navy);
 }
 
 .action-btn-secondary {
@@ -163,6 +198,18 @@ body {
 
 .action-btn-ghost {
   opacity: 0.88;
+}
+
+.reader-note {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+  font-size: 0.9rem;
+  color: var(--gold);
+}
+
+.reader-note:empty {
+  display: none;
 }
 
 /* Main Book Stage */
@@ -403,6 +450,23 @@ body {
   cursor: grabbing;
 }
 
+#toy-canvas:focus-visible {
+  outline: 4px solid var(--gold);
+  outline-offset: -4px;
+}
+
+/* Which keys move the toy, shown while the keys are on it */
+.toy-keys {
+  display: none;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.canvas-wrap:has(:focus-visible) + .toy-keys {
+  display: block;
+}
+
 .toy-controls {
   display: flex;
   flex-wrap: wrap;
@@ -448,13 +512,12 @@ body {
 
 .toy-chip-primary {
   background: var(--coral);
-  color: #fff;
+  color: var(--navy);
   border-color: var(--coral-deep);
 }
 
 .toy-chip-primary:hover {
-  background: var(--coral-deep);
-  color: #fff;
+  background: var(--gold);
 }
 
 .witness-bar {
@@ -512,7 +575,6 @@ body {
   font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
-  min-height: 42px;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -535,8 +597,8 @@ body {
 }
 
 .page-dot {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid rgba(247, 241, 227, 0.25);
   background: var(--navy-elevated);
@@ -554,7 +616,7 @@ body {
 .page-dot.active {
   background: var(--coral);
   border-color: var(--coral);
-  color: #fff;
+  color: var(--navy);
   transform: scale(1.08);
 }
 
@@ -581,7 +643,7 @@ body {
 /* Responsive Tablet & Phone Layout */
 @media (max-width: 960px) {
   .book-open {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* a long formula scrolls inside its card */
   }
   .book-spine {
     height: 8px;
@@ -608,6 +670,29 @@ body {
   .rhyme-stanza {
     font-size: 0.98rem;
   }
+  .page-nav {
+    gap: 8px;
+  }
+  .page-dots {
+    gap: 4px;
+    max-width: 190px;
+  }
+  .nav-arrow {
+    padding: 9px 8px;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+  .book-open.turning {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ============================================================================
@@ -617,12 +702,16 @@ body {
   @page {
     size: letter portrait;
     margin: 0.55in;
+    background: #fbf7ee;
   }
 
   html,
   body {
-    background: #ffffff !important;
+    background: var(--cream-paper) !important;
     color: #111827 !important;
+    /* Without this, browsers leave paper colours out unless asked */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {

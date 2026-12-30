@@ -26,6 +26,14 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the Selection Calculus runtime
+        run: pip install selection-calculus==1.5.0
+
       - name: Verify Storybook Before Deploy
         run: node --test tests/*.test.mjs
 
