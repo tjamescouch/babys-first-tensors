@@ -404,6 +404,7 @@ function openBook(book, idx, quietly) {
   document.title = `${book.title} — An Interactive .sel Picture Book`;
   els.brandTitle.textContent = book.title;
   document.getElementById("sel-file").textContent = book.selFile;
+  document.getElementById("witness-title").textContent = book.witness;
   els.pageDots.replaceChildren(
     ...book.spreads.map((s, i) => {
       const dot = document.createElement("button");

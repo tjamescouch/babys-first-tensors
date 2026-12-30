@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import "../viewer/sel-engine.js";
+import "../viewer/primes.js";
 
 const E = globalThis.SelEngine;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -68,9 +69,24 @@ test("sel/book.sel, run by sel, agrees with the browser on every page", { skip }
   agree("book.sel", pairs);
 });
 
-test("Every formula card quotes sel/book.sel word for word", () => {
-  const lines = new Set(fs.readFileSync(path.join(ROOT, "sel", "book.sel"), "utf8").split("\n"));
-  for (const spread of E.BOOK_SPREADS) {
-    for (const line of spread.selSnippet.split("\n")) assert.ok(lines.has(line), `page ${spread.page} shows "${line}"`);
+test("sel/primes.sel, run by sel, agrees with the browser for every number and every way of making rows", { skip }, () => {
+  const P = globalThis.Primes;
+  const pairs = [];
+  for (let n = 2; n <= 24; n++) {
+    pairs.push([`boxes(${n})`, P.boxes(n)], [`prime(${n})`, Number(P.isPrime(n))]);
+    for (let rows = 1; rows <= 4; rows++) {
+      pairs.push([`each(${n}, ${rows})`, P.each(n, rows)], [`left_over(${n}, ${rows})`, P.leftOver(n, rows)]);
+      pairs.push([`box(${n}, ${rows})`, Number(P.isBox(n, rows))], [`wide(${n}, ${rows})`, Number(P.isWide(n, rows))]);
+    }
+  }
+  agree("primes.sel", pairs);
+});
+
+test("Every formula card quotes its .sel file word for word", () => {
+  for (const [file, spreads] of [["book.sel", E.BOOK_SPREADS], ["primes.sel", globalThis.Primes.PAGES]]) {
+    const lines = new Set(fs.readFileSync(path.join(ROOT, "sel", file), "utf8").split("\n"));
+    for (const { title, selSnippet } of spreads) {
+      for (const line of selSnippet.split("\n")) assert.ok(lines.has(line), `"${title}" shows "${line}"`);
+    }
   }
 });
