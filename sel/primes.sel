@@ -1,0 +1,21 @@
+-- ============================================================================
+-- Baby's First Primes: the maths behind every page, run by the toy in viewer/primes.js
+-- ============================================================================
+
+-- Pages 1 and 2: share n acorns into equal rows
+each(n, rows) = floor(n / rows)
+left_over(n, rows) = mod(n, rows)
+
+-- Page 2: a box has two rows or more, two or more in each, and none left over
+box(n, rows) = select(left_over(n, rows) < 0.5, select(min(rows, each(n, rows)) > 1.5, 1, 0), 0)
+
+-- Page 4: a box and the same box turned count once, so count only those at least as wide as tall
+wide(n, rows) = select(each(n, rows) > rows - 0.5, 1, 0)
+
+-- Page 8: up to 24 acorns, a wide box has two, three or four rows
+tries : R[3]
+tries = [2, 3, 4]
+boxes(n) = +[i] box(n, tries[i]) * wide(n, tries[i])
+
+-- Page 3: a prime is a number, two or more, that makes no box at all
+prime(n) = select(boxes(n) < 0.5, 1, 0)

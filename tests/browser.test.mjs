@@ -80,7 +80,7 @@ const SECOND_BOOK = `
   window.dragged = 0;
   Reader.addBook({
     id: "second", title: "A Second Book", age: "3", tagline: "Two pages", coverSub: "", cover: "hero.png", coverAlt: "A cover",
-    selFile: "sel/second.sel",
+    selFile: "sel/second.sel", witness: "",
     spreads: [1, 2].map((page) => ({ page, rankBadge: "", shapeBadge: "", title: "Second book, page " + page, subtitle: "", image: "hero.png",
       imageAlt: "A picture", rhyme: ["One"], kidPrompt: "Go!", scientistNote: "", selSnippet: "", selUnicode: "" })),
     toys: [0, 1].map(() => ({ name: "Toy", keys: "", move() {}, say: () => "Moved" })),
@@ -96,6 +96,7 @@ test("the shelf shows every book, youngest first, and one tap opens one with its
     assert.deepEqual(await p.run(`[...document.querySelectorAll(".shelf-book")].map((a) => [a.querySelector("strong").textContent, a.querySelector(".shelf-age").textContent, a.querySelector("img").naturalWidth > 0])`), [
       ["A Second Book", "Age 3", true],
       ["Baby’s First Tensors", "Age 4", true],
+      ["Baby’s First Primes", "Age 5", true],
     ]);
     assert.equal(await p.run(`document.getElementById("toy-canvas").checkVisibility()`), false);
 
@@ -288,8 +289,8 @@ test("a screen reader hears each page once, and a toy's new value once it settle
 
 test("every button, link, slider and page dot is at least 44 px each way, with no sideways scrolling", options, async () => {
   for (const width of [1280, 375]) {
-    for (const page of [1, 2, 3, 4, 5, 6, 7, 8, "shelf"]) {
-      await reading(page === "shelf" ? "#shelf" : `#page-${page}`, { width }, async (p) => {
+    for (const page of ["shelf", ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [`page-${n}`, `primes/page-${n}`])]) {
+      await reading(`#${page}`, { width }, async (p) => {
         const small = await p.run(`[...document.querySelectorAll("button, a, input")].filter((el) => el.checkVisibility()).map((el) => [el.textContent.trim() || el.id, el.getBoundingClientRect()])
           .filter(([, r]) => r.width < 43.99 || r.height < 43.99).map(([name, r]) => name + " " + r.width + "x" + r.height)`);
         assert.deepEqual(small, [], `page ${page} at ${width} px`);
@@ -331,8 +332,8 @@ test("text stands out from its background by at least 4.5:1", options, async () 
   })()`;
   await reading("#shelf", {}, async (p) => assert.deepEqual(await p.run(faint), [], "the shelf"));
   for (const mode of ["btn-mode-kid", "btn-mode-scientist"]) {
-    for (const page of [1, 3, 8]) {
-      await reading(`#page-${page}`, {}, async (p) => {
+    for (const page of ["page-1", "page-3", "page-8", "primes/page-4"]) {
+      await reading(`#${page}`, {}, async (p) => {
         await p.run(press(mode));
         await p.run(press("btn-read-aloud")); // its pressed colour too
         await sleep(300);
@@ -389,8 +390,8 @@ test("Kid Mode hides the formula card, badges and readout, and changing mode kee
   });
 });
 
-test("prints the whole book on 6 cream sheets", options, async () => {
-  await reading("#page-1", {}, async (p) => {
+for (const hash of ["#page-1", "#primes/page-1"]) test(`prints the whole book at ${hash} on 6 cream sheets`, options, async () => {
+  await reading(hash, {}, async (p) => {
     const { data } = await p.call("Page.printToPDF", { preferCSSPageSize: true });
     const pdf = Buffer.from(data, "base64");
     assert.equal(pdf.toString("latin1").match(/\/Type\s*\/Page\b(?!s)/g).length, 6);
@@ -399,5 +400,67 @@ test("prints the whole book on 6 cream sheets", options, async () => {
     await p.call("Emulation.setEmulatedMedia", { media: "print" });
     const paper = await p.run(`(({ backgroundColor, printColorAdjust }) => ({ backgroundColor, printColorAdjust }))(getComputedStyle(document.body))`);
     assert.deepEqual(paper, { backgroundColor: "rgb(251, 247, 238)", printColorAdjust: "exact" });
+  });
+});
+
+const WITNESS = text("witness-readout");
+/** Opens a page of the primes book with its numbers showing */
+const acorns = (page, opts, body) => reading(`#primes/page-${page}`, opts, async (p) => {
+  await p.run(press("btn-mode-scientist"));
+  await body(p);
+});
+
+test("Primes: sharing out makes the rows the formula says, and only a box is kept", options, async () => {
+  for (let n = 5; n <= 12; n++) {
+    await acorns(n - 4, { before: CLOCK }, async (p) => {
+      for (let rows = 1; rows <= 4; rows++) {
+        await p.run(`step(1); document.querySelector("[data-rows='${rows}']").click(); ${press("primes-share")}; step(60 * 8)`);
+        const each = Math.floor(n / rows);
+        const said = await p.run(WITNESS);
+        assert.ok(said.includes(`rows = [${Array(rows).fill(each).join(", ")}] · pile = ${n - each * rows} `), `${n} in ${rows}: ${said}`);
+      }
+    });
+  }
+});
+
+test("Primes: a finger drags acorns into rows and taps them across, one at a time", options, async () => {
+  await acorns(1, { calm: true }, async (p) => {
+    await p.drag("#toy-canvas", [0.42, 0.9], [0.5, 0.2]);
+    await sleep(500);
+    assert.match(await p.run(WITNESS), /rows = \[1, 0\] · pile = 4/);
+    await p.drag("#toy-canvas", [0.42, 0.9], [0.42, 0.9]);
+    await sleep(500);
+    assert.match(await p.run(WITNESS), /rows = \[1, 1\] · pile = 3/);
+    await p.run(press("primes-again"));
+    await sleep(500);
+    assert.match(await p.run(WITNESS), /rows = \[0, 0\] · pile = 5/);
+  });
+});
+
+test("Primes: the keys alone build both boxes of twelve, and a screen reader hears them", options, async () => {
+  await reading("#primes/page-8", {}, async (p) => {
+    await p.run(LISTEN);
+    await p.key("ArrowRight", { times: 7 });
+    await p.key("ArrowLeft");
+    await p.key("ArrowDown");
+    await p.key("Enter", { times: 6 });
+    await sleep(1200);
+    assert.match((await p.run("heard")).join(" "), /Two rows: six and six\. None left out\. A box!/);
+    await p.run(`document.querySelector("[data-rows='3']").click(); document.getElementById("toy-canvas").focus()`);
+    for (let r = 0; r < 3; r++) {
+      await p.key("ArrowRight", { times: 4 });
+      await p.key("ArrowDown");
+    }
+    await sleep(1200);
+    assert.match((await p.run("heard")).at(-1), /Three rows: four, four and four\. None left out\. A box!/);
+    assert.equal(await p.run("location.hash"), "#primes/page-8");
+  });
+});
+
+test("Primes: with reduced motion the new acorn is already there", options, async () => {
+  await reading("#primes/page-2", { calm: true }, async (p) => {
+    const first = await p.run(picture);
+    await sleep(400);
+    assert.equal(await p.run(picture), first);
   });
 });

@@ -1348,6 +1348,7 @@ globalThis.Reader.addBook({
   cover: "hero.png",
   coverAlt: "A cabin, a paper kite, a quilt, balls on springs and a sleeping fox under a starry sky",
   selFile: "sel/book.sel",
+  witness: "Live Tensor Witness",
   spreads: BOOK_SPREADS,
   toys: TOYS,
   mountControls: mountSpreadControls,
