@@ -1,4 +1,8 @@
-import {
+// A plain script, so the book opens straight from disk. See sel-engine.js.
+(() => {
+"use strict";
+
+const {
   BOOK_SPREADS,
   DEFAULT_TEMP,
   clampTemp,
@@ -13,6 +17,8 @@ import {
   cloudShear,
   DEFAULT_SWIRL,
   velField,
+  pond,
+  sail,
   hill,
   slope,
   downhillPush,
@@ -21,7 +27,7 @@ import {
   valleyEnergy,
   valleyGradient,
   solveCoziestSelection,
-} from "./sel-engine.mjs";
+} = globalThis.SelEngine;
 
 const PALETTE = {
   navy: "#0d1321",
@@ -46,6 +52,7 @@ const state = {
   activeHandle: null,
   lastPointer: { x: 0, y: 0 },
   time: 0,
+  moved: new Set(), // pages whose toy the reader has moved
 
   // Spread 1: Scalar
   p1: {
@@ -82,6 +89,7 @@ const state = {
   p5: {
     swirl: DEFAULT_SWIRL,
     stirCenter: { x: 0, y: 0, active: false },
+    run: 0, // seconds the water still runs when motion is reduced
     boats: [
       { x: 1.05, y: 0.15, color: PALETTE.coral },
       { x: -0.85, y: 0.65, color: PALETTE.cream },
@@ -109,6 +117,7 @@ const state = {
     h2: [1.15, 0.22],
     v1: [0, 0],
     v2: [0, 0],
+    held: false, // the arrow keys are holding a ball
   },
 
   // Spread 8: @ Selection
@@ -150,9 +159,73 @@ const els = {
   btnNext: document.getElementById("btn-next"),
   pageDots: document.getElementById("page-dots"),
   printEdition: document.getElementById("print-edition"),
+  toyKeys: document.getElementById("toy-keys"),
+  announcer: document.getElementById("announcer"),
+  readerNote: document.getElementById("reader-note"),
 };
 
 const ctx = els.canvas.getContext("2d");
+
+// The reader asked their device for less motion: only what they move may move.
+const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
+
+// How far each toy can be moved, by finger or by key
+const REACH = {
+  windX: [-1.25, 2.8],
+  windY: [0.15, 2.6],
+  quilt: [-1.6, 1.6],
+  pitch: [-0.25, 1.15],
+  pondX: [-1.9, 1.9],
+  pondY: [-1.4, 1.4],
+  hill: [-2.0, 2.0],
+  ballX: [-1.8, 1.8],
+  ballY: [-1.2, 1.4],
+  fox: [-1.05, 2.25],
+};
+
+// ============================================================================
+// Speaking to Screen Readers: each page once, and each new toy value once
+// ============================================================================
+const SETTLE_MS = 600;
+const SETTLE_AT_MOST_MS = 8000;
+const settle = { waiting: false, text: "", since: 0, from: 0 };
+let announceTimer = 0;
+
+function announce(text) {
+  clearTimeout(announceTimer);
+  els.announcer.textContent = text;
+  // Emptied again, so that reading on through the page does not repeat it
+  announceTimer = setTimeout(() => (els.announcer.textContent = ""), 2000);
+}
+
+function toyMoved() {
+  state.moved.add(state.spreadIdx);
+  settle.waiting = true;
+  settle.text = "";
+  settle.from = performance.now();
+}
+
+function announceSettledToy(now) {
+  if (!settle.waiting) return;
+  const toy = TOYS[state.spreadIdx];
+  const text = toy.say();
+  const moving = toy.moving?.() && now - settle.from < SETTLE_AT_MOST_MS;
+  if (text !== settle.text || moving || state.pointerDown) {
+    settle.text = text;
+    settle.since = now;
+  } else if (now - settle.since > SETTLE_MS) {
+    settle.waiting = false;
+    announce(text);
+  }
+}
+
+function setReadout(text) {
+  if (state.mode === "scientist" && els.witnessReadout.textContent !== text) {
+    els.witnessReadout.textContent = text;
+  }
+}
 
 // ============================================================================
 // Speech Synthesis Lifecycle (Clean Cancel on Page Turn & Unload)
@@ -166,6 +239,7 @@ function stopSpeech() {
     }
   }
   state.speaking = false;
+  state.utterance = null;
   els.btnReadAloud.setAttribute("aria-pressed", "false");
   els.readAloudIcon.textContent = "🔊";
   els.readAloudLabel.textContent = "Read Aloud";
@@ -177,7 +251,7 @@ function toggleReadAloud() {
     return;
   }
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    els.witnessReadout.textContent = "Read Aloud is not available in this browser.";
+    els.readerNote.textContent = "Read Aloud is not available in this browser.";
     return;
   }
   stopSpeech();
@@ -188,9 +262,12 @@ function toggleReadAloud() {
   const utter = new SpeechSynthesisUtterance(narration);
   utter.rate = 0.94;
   utter.pitch = 1.03;
-  utter.onend = () => stopSpeech();
-  utter.onerror = () => stopSpeech();
+  // A cancelled voice ends late: it must not silence the one that follows it
+  utter.onend = utter.onerror = () => {
+    if (state.utterance === utter) stopSpeech();
+  };
 
+  state.utterance = utter;
   state.speaking = true;
   els.btnReadAloud.setAttribute("aria-pressed", "true");
   els.readAloudIcon.textContent = "⏹️";
@@ -245,8 +322,10 @@ function escapeHtml(str) {
 // Mode & Page Switching
 // ============================================================================
 function setMode(nextMode) {
+  if (nextMode !== state.mode) stopSpeech(); // it was reading the other mode's words
   state.mode = nextMode === "scientist" ? "scientist" : "kid";
   const isSci = state.mode === "scientist";
+  document.body.dataset.mode = state.mode;
   els.btnKid.classList.toggle("active", !isSci);
   els.btnKid.setAttribute("aria-pressed", String(!isSci));
   els.btnScientist.classList.toggle("active", isSci);
@@ -256,12 +335,16 @@ function setMode(nextMode) {
 
 function goToSpread(idx, updateHash = true) {
   const clamped = Math.max(0, Math.min(BOOK_SPREADS.length - 1, idx));
-  if (clamped !== state.spreadIdx) {
+  const turned = clamped !== state.spreadIdx;
+  if (turned) {
     stopSpeech();
+    els.readerNote.textContent = "";
   }
   state.spreadIdx = clamped;
   state.pointerDown = false;
   state.activeHandle = null;
+  letGoOfKeys();
+  settle.waiting = false;
 
   const spread = BOOK_SPREADS[clamped];
   els.spreadContainer.classList.add("turning");
@@ -285,7 +368,17 @@ function goToSpread(idx, updateHash = true) {
 
   for (const [i, btn] of Array.from(els.pageDots.children).entries()) {
     btn.classList.toggle("active", i === clamped);
-    btn.setAttribute("aria-selected", String(i === clamped));
+    if (i === clamped) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  }
+
+  els.canvas.setAttribute("aria-label", TOYS[clamped].name);
+  els.toyKeys.textContent = TOYS[clamped].keys;
+  if (turned) {
+    announce(
+      `Page ${spread.page} of ${BOOK_SPREADS.length}. ${spread.title}. Picture: ${spread.imageAlt}. ` +
+        `${spread.rhyme.join(" ")} ${spread.kidPrompt}`
+    );
   }
 
   mountSpreadControls(clamped);
@@ -304,12 +397,12 @@ function mountSpreadControls(idx) {
   if (idx === 0) {
     els.controls.innerHTML = `
       <label class="ctrl-group">
-        <span>Warmth (K)</span>
+        <span>Warmth<i class="sci"> (K)</i></span>
         <input id="p1-slider" type="range" min="260" max="350" step="0.5" value="${state.p1.temp}" />
       </label>
-      <button class="toy-chip" type="button" data-temp="273">❄️ Frosty 273 K</button>
-      <button class="toy-chip" type="button" data-temp="310">☕ Cozy 310 K</button>
-      <button class="toy-chip" type="button" data-temp="342">🔥 Toasty 342 K</button>
+      <button class="toy-chip" type="button" data-temp="273">❄️ Frosty<i class="sci"> 273 K</i></button>
+      <button class="toy-chip" type="button" data-temp="310">☕ Cozy<i class="sci"> 310 K</i></button>
+      <button class="toy-chip" type="button" data-temp="342">🔥 Toasty<i class="sci"> 342 K</i></button>
     `;
     const slider = document.getElementById("p1-slider");
     slider.addEventListener("input", () => {
@@ -325,7 +418,7 @@ function mountSpreadControls(idx) {
     els.controls.innerHTML = `
       <button class="toy-chip" type="button" data-w="1.8,1.4">🌬️ Sea Breeze</button>
       <button class="toy-chip" type="button" data-w="0.3,2.3">🚀 Straight Up!</button>
-      <button class="toy-chip" type="button" data-w="-1.9,1.2">🌊 West Gust</button>
+      <button class="toy-chip" type="button" data-w="-1.2,1.6">🌊 Other Way</button>
     `;
     els.controls.querySelectorAll("[data-w]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -336,8 +429,8 @@ function mountSpreadControls(idx) {
   } else if (idx === 2) {
     els.controls.innerHTML = `
       <button class="toy-chip" type="button" data-m="1,0,0,1">🏠 Normal Quilt</button>
-      <button class="toy-chip" type="button" data-m="1.25,0.45,0,0.95">↗️ Shear Wind</button>
-      <button class="toy-chip" type="button" data-m="0.78,-0.62,0.62,0.78">🎡 Spin 38°</button>
+      <button class="toy-chip" type="button" data-m="1.25,0.45,0,0.95">↗️ Lean<i class="sci"> (shear)</i></button>
+      <button class="toy-chip" type="button" data-m="0.78,-0.62,0.62,0.78">🎡 Spin<i class="sci"> 38°</i></button>
       <button class="toy-chip toy-chip-primary" type="button" data-m="-1,0,0,1">🪞 Magic Mirror</button>
     `;
     els.controls.querySelectorAll("[data-m]").forEach((btn) => {
@@ -352,12 +445,12 @@ function mountSpreadControls(idx) {
   } else if (idx === 3) {
     els.controls.innerHTML = `
       <label class="ctrl-group">
-        <span>High-Wind Shear</span>
+        <span>Wind<i class="sci"> shear</i></span>
         <input id="p4-shear" type="range" min="-0.85" max="0.85" step="0.02" value="${state.p4.shear}" />
       </label>
-      <button class="toy-chip" type="button" data-z="0">Layer z=0</button>
-      <button class="toy-chip" type="button" data-z="1">Layer z=1</button>
-      <button class="toy-chip" type="button" data-z="2">Layer z=2</button>
+      <button class="toy-chip" type="button" data-z="0">Low Clouds<i class="sci"> z=0</i></button>
+      <button class="toy-chip" type="button" data-z="1">Middle Clouds<i class="sci"> z=1</i></button>
+      <button class="toy-chip" type="button" data-z="2">High Clouds<i class="sci"> z=2</i></button>
     `;
     const shearInput = document.getElementById("p4-shear");
     shearInput.addEventListener("input", () => {
@@ -374,15 +467,17 @@ function mountSpreadControls(idx) {
         <span>Swirl</span>
         <input id="p5-swirl" type="range" min="-2.2" max="2.2" step="0.05" value="${state.p5.swirl}" />
       </label>
-      <button class="toy-chip" type="button" id="p5-reverse">🔄 Reverse Eddy</button>
-      <button class="toy-chip" type="button" id="p5-reset">⛵ Relaunch Boats</button>
+      <button class="toy-chip" type="button" id="p5-reverse">🔄 Other Way</button>
+      <button class="toy-chip" type="button" id="p5-reset">⛵ Start Again</button>
     `;
     const swirlSlider = document.getElementById("p5-swirl");
     swirlSlider.addEventListener("input", () => {
       state.p5.swirl = Number(swirlSlider.value);
+      state.p5.run = 1.5;
     });
     document.getElementById("p5-reverse").addEventListener("click", () => {
       state.p5.swirl = -state.p5.swirl || 1.1;
+      state.p5.run = 1.5;
       swirlSlider.value = String(state.p5.swirl);
     });
     document.getElementById("p5-reset").addEventListener("click", () => {
@@ -395,10 +490,10 @@ function mountSpreadControls(idx) {
     });
   } else if (idx === 5) {
     els.controls.innerHTML = `
-      <button class="toy-chip toy-chip-primary" type="button" id="p6-roll">🔮 Release Marble Downhill</button>
-      <button class="toy-chip" type="button" data-x="-1.7">Left Ridge</button>
-      <button class="toy-chip" type="button" data-x="0.18">Hilltop Peak</button>
-      <button class="toy-chip" type="button" data-x="1.75">East Slope</button>
+      <button class="toy-chip toy-chip-primary" type="button" id="p6-roll">🔮 Let It Go!</button>
+      <button class="toy-chip" type="button" data-x="-1.7">Left Hill</button>
+      <button class="toy-chip" type="button" data-x="0.18">Hilltop</button>
+      <button class="toy-chip" type="button" data-x="1.75">Right Hill</button>
     `;
     document.getElementById("p6-roll").addEventListener("click", () => {
       state.p6.rolling = true;
@@ -412,33 +507,22 @@ function mountSpreadControls(idx) {
     });
   } else if (idx === 6) {
     els.controls.innerHTML = `
-      <button class="toy-chip toy-chip-primary" type="button" id="p7-pluck">🎵 Pluck Both Springs!</button>
-      <button class="toy-chip" type="button" id="p7-calm">💧 Happy Balance (104.5°)</button>
+      <button class="toy-chip toy-chip-primary" type="button" id="p7-pluck">🎵 Boing!</button>
+      <button class="toy-chip" type="button" id="p7-calm">💧 Rest<i class="sci"> (104.5°)</i></button>
     `;
     document.getElementById("p7-pluck").addEventListener("click", () => {
       state.p7.h1 = [-1.52, 0.85];
       state.p7.h2 = [1.48, -0.15];
+      state.p7.held = false;
       state.p7.v1 = [0, 0];
       state.p7.v2 = [0, 0];
     });
-    document.getElementById("p7-calm").addEventListener("click", () => {
-      const halfAngle = ((104.48 / 2) * Math.PI) / 180;
-      state.p7.h1 = [
-        state.p7.oxygen[0] - R0_BOND * Math.sin(halfAngle),
-        state.p7.oxygen[1] + R0_BOND * Math.cos(halfAngle),
-      ];
-      state.p7.h2 = [
-        state.p7.oxygen[0] + R0_BOND * Math.sin(halfAngle),
-        state.p7.oxygen[1] + R0_BOND * Math.cos(halfAngle),
-      ];
-      state.p7.v1 = [0, 0];
-      state.p7.v2 = [0, 0];
-    });
+    document.getElementById("p7-calm").addEventListener("click", restMolecule);
   } else if (idx === 7) {
     els.controls.innerHTML = `
-      <button class="toy-chip toy-chip-primary" type="button" id="p8-solve">🦊 Run @ Selection (coziest)</button>
-      <button class="toy-chip" type="button" data-fx="-0.85">West Hill (-0.85)</button>
-      <button class="toy-chip" type="button" data-fx="2.05">East Ridge (2.05)</button>
+      <button class="toy-chip toy-chip-primary" type="button" id="p8-solve">🦊 Find the Comfiest Spot<i class="sci"> (@)</i></button>
+      <button class="toy-chip" type="button" data-fx="-0.85">Left Hill<i class="sci"> (−0.85)</i></button>
+      <button class="toy-chip" type="button" data-fx="2.05">Right Hill<i class="sci"> (2.05)</i></button>
     `;
     document.getElementById("p8-solve").addEventListener("click", () => {
       state.p8.seeking = true;
@@ -454,19 +538,197 @@ function mountSpreadControls(idx) {
   }
 }
 
+function restMolecule() {
+  const p7 = state.p7;
+  const half = Math.acos(-0.25) / 2;
+  const dx = R0_BOND * Math.sin(half);
+  const dy = R0_BOND * Math.cos(half);
+  p7.h1 = [p7.oxygen[0] - dx, p7.oxygen[1] + dy];
+  p7.h2 = [p7.oxygen[0] + dx, p7.oxygen[1] + dy];
+  p7.v1 = [0, 0];
+  p7.v2 = [0, 0];
+  p7.held = false;
+}
+
+// Any button or slider under a toy moves it
+els.controls.addEventListener("click", toyMoved);
+els.controls.addEventListener("input", toyMoved);
+
+// ============================================================================
+// Each Toy's Name, Its Keys, What They Do, and What a Screen Reader Says
+// ============================================================================
+const across = (v) => `${Math.abs(v).toFixed(1)} ${v < 0 ? "left" : "right"}`;
+const upDown = (v) => `${Math.abs(v).toFixed(1)} ${v < 0 ? "down" : "up"}`;
+const degrees = (rad) => Math.round((((rad * 180) / Math.PI) % 360 + 360) % 360);
+
+function setWarmth(T) {
+  state.p1.temp = clampTemp(T);
+  const slider = document.getElementById("p1-slider");
+  if (slider) slider.value = String(state.p1.temp);
+}
+
+const TOYS = [
+  {
+    name: "Toy: a warm lantern",
+    keys: "Up and down arrow keys warm and cool the cabin.",
+    move: (dx, dy, step) => setWarmth(state.p1.temp + (dx + dy) * step * 30),
+    say: () => `The warmth is ${state.p1.temp.toFixed(0)}.`,
+  },
+  {
+    name: "Toy: a kite in the wind",
+    keys: "Arrow keys pull the wind arrow.",
+    move: (dx, dy, step) => {
+      const [wx, wy] = state.p2.wind;
+      state.p2.wind = [clamp(wx + dx * step, REACH.windX), clamp(wy + dy * step, REACH.windY)];
+    },
+    say: () => `The wind arrow goes ${across(state.p2.wind[0])} and ${upDown(state.p2.wind[1])}.`,
+  },
+  {
+    name: "Toy: a house on a quilt",
+    keys: "Arrow keys pull one bright arrow. Space picks the other one.",
+    move: (dx, dy, step) => {
+      const c = state.activeHandle === "e2" ? 1 : 0;
+      const M = state.p3.M;
+      M[0][c] = clamp(M[0][c] + dx * step, REACH.quilt);
+      M[1][c] = clamp(M[1][c] + dy * step, REACH.quilt);
+    },
+    swap: () => {
+      state.activeHandle = state.activeHandle === "e2" ? "e1" : "e2";
+      return state.activeHandle === "e2" ? "The green arrow." : "The gold arrow.";
+    },
+    say: () => {
+      const M = state.p3.M;
+      return (
+        `The gold arrow goes ${across(M[0][0])} and ${upDown(M[1][0])}. ` +
+        `The green arrow goes ${across(M[0][1])} and ${upDown(M[1][1])}.` +
+        (quiltArea(M) < 0 ? " The house is flipped." : "")
+      );
+    },
+  },
+  {
+    name: "Toy: a block of clouds",
+    keys: "Arrow keys turn and tip the clouds.",
+    move: (dx, dy, step) => {
+      state.p4.yaw += dx * step;
+      state.p4.pitch = clamp(state.p4.pitch - dy * step, REACH.pitch);
+    },
+    say: () =>
+      `The clouds are turned ${degrees(state.p4.yaw)} degrees and tipped ${degrees(state.p4.pitch)}. ` +
+      `The wind is ${across(state.p4.shear)}. The ${["low", "middle", "high"][state.p4.inspectZ]} clouds are bright.`,
+  },
+  {
+    name: "Toy: boats on a pond",
+    keys: "Hold an arrow key to stir the pond.",
+    move: (dx, dy, step) => {
+      const c = state.p5.stirCenter;
+      c.x = clamp(c.x + dx * step, REACH.pondX);
+      c.y = clamp(c.y + dy * step, REACH.pondY);
+      c.active = true;
+    },
+    say: () => {
+      const s = state.p5.swirl;
+      if (Math.abs(s) < 0.01) return "The water is still.";
+      return `The water turns ${s > 0 ? "left" : "right"}, ${Math.abs(s).toFixed(1)} fast.`;
+    },
+  },
+  {
+    name: "Toy: a marble on a hill",
+    keys: "Left and right arrow keys move the marble. Space lets it go.",
+    move: (dx, dy, step) => {
+      state.p6.x = clamp(state.p6.x + dx * step, REACH.hill);
+      state.p6.vx = 0;
+      state.p6.rolling = false;
+    },
+    go: () => (state.p6.rolling = true),
+    moving: () => state.p6.rolling,
+    say: () => {
+      const { x } = state.p6;
+      const where = Math.abs(slope(x)) < 0.02 ? "resting" : "on the slope";
+      return `The marble is ${where}, ${across(x)} of the middle.`;
+    },
+  },
+  {
+    name: "Toy: balls on springs",
+    keys: "Arrow keys pull a little ball. Space picks the other one. Enter lets go.",
+    move: (dx, dy, step) => {
+      const p7 = state.p7;
+      const [ball, speed] = state.activeHandle === "h2" ? ["h2", "v2"] : ["h1", "v1"];
+      p7[ball] = [clamp(p7[ball][0] + dx * step, REACH.ballX), clamp(p7[ball][1] + dy * step, REACH.ballY)];
+      p7[speed] = [0, 0];
+      p7.held = true;
+    },
+    swap: () => {
+      state.activeHandle = state.activeHandle === "h2" ? "h1" : "h2";
+      return state.activeHandle === "h2" ? "The right ball." : "The left ball.";
+    },
+    go: () => (state.p7.held = false),
+    moving: () =>
+      !state.p7.held && computeMoleculeMetrics(state.p7.oxygen, state.p7.h1, state.p7.h2).energy > 0.01,
+    say: () => {
+      const m = computeMoleculeMetrics(state.p7.oxygen, state.p7.h1, state.p7.h2);
+      return `The springs are ${m.r1.toFixed(1)} and ${m.r2.toFixed(1)} long.${m.energy < 0.01 ? " The balls are at rest." : ""}`;
+    },
+  },
+  {
+    name: "Toy: a sleepy fox on the hills",
+    keys: "Left and right arrow keys move the fox. Space lets her find the comfiest spot.",
+    move: (dx, dy, step) => {
+      state.p8.foxX = clamp(state.p8.foxX + dx * step, REACH.fox);
+      state.p8.foxV = 0;
+      state.p8.seeking = false;
+    },
+    go: () => (state.p8.seeking = true),
+    moving: () => state.p8.seeking,
+    say: () =>
+      Math.abs(state.p8.foxX - exactCoziest.x) < 0.03
+        ? "The fox is asleep in the comfiest spot."
+        : `The fox is awake on the hill, ${Math.abs(state.p8.foxX - exactCoziest.x).toFixed(1)} from the comfiest spot.`,
+  },
+];
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+els.canvas.addEventListener("keydown", (evt) => {
+  if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
+  const toy = TOYS[state.spreadIdx];
+  if (ARROWS[evt.key]) {
+    // Shift moves in small steps, so a key can reach any place a finger can
+    toy.move(...ARROWS[evt.key], evt.shiftKey ? 0.01 : 0.1);
+    toyMoved();
+  } else if (evt.key === " " && toy.swap) {
+    announce(toy.swap());
+  } else if ((evt.key === " " || evt.key === "Enter") && toy.go) {
+    toy.go();
+    toyMoved();
+  } else {
+    return;
+  }
+  evt.preventDefault();
+  evt.stopPropagation(); // the same keys turn the page everywhere else
+});
+
+function letGoOfKeys() {
+  state.p5.stirCenter.active = false;
+  state.p7.held = false;
+}
+els.canvas.addEventListener("keyup", (evt) => {
+  if (ARROWS[evt.key]) state.p5.stirCenter.active = false;
+});
+els.canvas.addEventListener("blur", letGoOfKeys);
+
 // ============================================================================
 // Canvas Sizing & Coordinate Helpers
 // ============================================================================
 function syncCanvasResolution() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = els.canvas.getBoundingClientRect();
-  const targetW = Math.max(320, Math.round(rect.width * dpr));
-  const targetH = Math.max(240, Math.round(rect.height * dpr));
+  const targetW = Math.max(1, Math.round(rect.width * dpr));
+  const targetH = Math.max(1, Math.round(rect.height * dpr));
   if (els.canvas.width !== targetW || els.canvas.height !== targetH) {
     els.canvas.width = targetW;
     els.canvas.height = targetH;
   }
-  return { w: rect.width || 560, h: rect.height || 420, dpr };
+  return { w: rect.width || 560, h: rect.height || 420 };
 }
 
 function getCanvasPointer(evt) {
@@ -487,7 +749,9 @@ els.canvas.addEventListener("pointerdown", (evt) => {
   const pt = getCanvasPointer(evt);
   state.pointerDown = true;
   state.lastPointer = { x: pt.x, y: pt.y };
+  letGoOfKeys();
   handlePointerStartOrMove(pt, true);
+  toyMoved();
 });
 
 els.canvas.addEventListener("pointermove", (evt) => {
@@ -520,16 +784,14 @@ function handlePointerStartOrMove(pt, isStart) {
     const topY = pt.h * 0.16;
     const botY = pt.h * 0.80;
     const ratio = 1 - Math.max(0, Math.min(1, (pt.y - topY) / (botY - topY)));
-    state.p1.temp = clampTemp(260 + ratio * 90);
-    const slider = document.getElementById("p1-slider");
-    if (slider) slider.value = String(state.p1.temp.toFixed(1));
+    setWarmth(260 + ratio * 90);
   } else if (idx === 1) {
     // Set 2D wind vector from origin at bottom-left launch post
     const ox = pt.w * 0.22;
     const oy = pt.h * 0.72;
     const scale = Math.min(pt.w, pt.h) * 0.22;
-    const wx = Math.max(-2.4, Math.min(2.8, (pt.x - ox) / scale));
-    const wy = Math.max(0.15, Math.min(2.6, (oy - pt.y) / scale));
+    const wx = clamp((pt.x - ox) / scale, REACH.windX);
+    const wy = clamp((oy - pt.y) / scale, REACH.windY);
     state.p2.wind = [wx, wy];
   } else if (idx === 2) {
     // Drag basis vector handles e1 = [M00, M10] or e2 = [M01, M11]
@@ -545,8 +807,8 @@ function handlePointerStartOrMove(pt, isStart) {
       const d2 = Math.hypot(mx - e2[0], my - e2[1]);
       state.activeHandle = d1 <= d2 ? "e1" : "e2";
     }
-    const clampedX = Math.max(-1.6, Math.min(1.6, mx));
-    const clampedY = Math.max(-1.6, Math.min(1.6, my));
+    const clampedX = clamp(mx, REACH.quilt);
+    const clampedY = clamp(my, REACH.quilt);
     if (state.activeHandle === "e1") {
       state.p3.M[0][0] = clampedX;
       state.p3.M[1][0] = clampedY;
@@ -560,7 +822,7 @@ function handlePointerStartOrMove(pt, isStart) {
       const dx = pt.x - state.lastPointer.x;
       const dy = pt.y - state.lastPointer.y;
       state.p4.yaw += dx * 0.011;
-      state.p4.pitch = Math.max(-0.25, Math.min(1.15, state.p4.pitch + dy * 0.009));
+      state.p4.pitch = clamp(state.p4.pitch + dy * 0.009, REACH.pitch);
     }
   } else if (idx === 4) {
     // Stir the twilight pond
@@ -575,7 +837,7 @@ function handlePointerStartOrMove(pt, isStart) {
   } else if (idx === 5) {
     // Drag marble x along hillside [-2.05, 2.05]
     const xWorld = ((pt.x / pt.w) - 0.5) * 4.2;
-    state.p6.x = Math.max(-2.0, Math.min(2.0, xWorld));
+    state.p6.x = clamp(xWorld, REACH.hill);
     state.p6.vx = 0;
     state.p6.rolling = false;
   } else if (idx === 6) {
@@ -583,8 +845,8 @@ function handlePointerStartOrMove(pt, isStart) {
     const cx = pt.w * 0.5;
     const cy = pt.h * 0.56;
     const sc = Math.min(pt.w, pt.h) * 0.25;
-    const wx = Math.max(-1.8, Math.min(1.8, (pt.x - cx) / sc));
-    const wy = Math.max(-1.2, Math.min(1.4, (cy - pt.y) / sc));
+    const wx = clamp((pt.x - cx) / sc, REACH.ballX);
+    const wy = clamp((cy - pt.y) / sc, REACH.ballY);
     if (isStart) {
       const d1 = Math.hypot(wx - state.p7.h1[0], wy - state.p7.h1[1]);
       const d2 = Math.hypot(wx - state.p7.h2[0], wy - state.p7.h2[1]);
@@ -600,7 +862,7 @@ function handlePointerStartOrMove(pt, isStart) {
   } else if (idx === 7) {
     // Place sleepy fox anywhere on the valley curve [-1.1, 2.3]
     const xWorld = -1.1 + (pt.x / pt.w) * 3.4;
-    state.p8.foxX = Math.max(-1.05, Math.min(2.25, xWorld));
+    state.p8.foxX = clamp(xWorld, REACH.fox);
     state.p8.foxV = 0;
     state.p8.seeking = false;
     state.p8.trail = [state.p8.foxX];
@@ -634,6 +896,16 @@ function drawArrow(x1, y1, x2, y2, color, width = 3) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+}
+
+// Shows a keyboard reader which of two handles the arrow keys will move
+function drawKeyRing(x, y, r) {
+  if (!els.canvas.matches(":focus-visible")) return;
+  ctx.strokeStyle = PALETTE.cream;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 // Spread 1: Scalar Lantern & Thermometer
@@ -691,7 +963,7 @@ function renderSpread1(w, h, dt) {
   const mx = w * 0.56;
   const my = h * 0.66;
   for (const p of state.p1.steam) {
-    p.y += dt * (0.18 + glow * 0.55);
+    p.y += lessMotion.matches ? 0 : dt * (0.18 + glow * 0.55);
     if (p.y > 1) p.y -= 1;
     const sx = mx + Math.sin(p.y * 5 + p.phase + state.time * 2) * (6 + 10 * glow);
     const sy = my - 10 - p.y * (35 + 65 * glow);
@@ -739,11 +1011,14 @@ function renderSpread1(w, h, dt) {
   ctx.stroke();
 
   ctx.fillStyle = PALETTE.cream;
-  ctx.font = "700 14px ui-monospace, monospace";
+  const kid = state.mode === "kid";
+  ctx.font = kid ? "700 16px system-ui, sans-serif" : "700 14px ui-monospace, monospace";
   ctx.textAlign = "center";
-  ctx.fillText(`${T.toFixed(1)} K`, tx, topY - 12);
+  // The same words as the buttons, each up to halfway to the next one
+  const word = T < 291.5 ? "Frosty" : T < 326 ? "Cozy" : "Toasty";
+  ctx.fillText(kid ? word : `${T.toFixed(1)} K`, tx, topY - 12);
 
-  els.witnessReadout.textContent = `temp = ${T.toFixed(1)} K (rank 0) · lantern_glow(T) = ${glow.toFixed(3)}`;
+  setReadout(`temp = ${T.toFixed(1)} K (rank 0) · lantern_glow(T) = ${glow.toFixed(3)}`);
 }
 
 // Spread 2: Vector Breeze & Paper Kite
@@ -816,10 +1091,10 @@ function renderSpread2(w, h, dt) {
   ctx.arc(wxPx, wyPx, 7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Tethered Red Paper Kite at kite_pos(w) = 0.72 * w (scaled for sky lift)
+  // Tethered Red Paper Kite at kite_pos(w) = 0.72 * w, bobbing a little
   const bob = Math.sin(state.time * 3.1) * 4;
-  const kx = ox + state.p2.kiteActual[0] * sc * 1.18;
-  const ky = oy - state.p2.kiteActual[1] * sc * 1.18 + bob;
+  const kx = ox + state.p2.kiteActual[0] * sc;
+  const ky = oy - state.p2.kiteActual[1] * sc + bob;
 
   // Kite string
   ctx.strokeStyle = "rgba(247, 241, 227, 0.8)";
@@ -861,7 +1136,7 @@ function renderSpread2(w, h, dt) {
   ctx.restore();
 
   const spd = windSpeed(wind);
-  els.witnessReadout.textContent = `wind = [${wind[0].toFixed(2)}, ${wind[1].toFixed(2)}] · ||wind|| = ${spd.toFixed(2)}`;
+  setReadout(`wind = [${wind[0].toFixed(2)}, ${wind[1].toFixed(2)}] · ||wind|| = ${spd.toFixed(2)}`);
 }
 
 // Spread 3: Matrix Patchwork Quilt & House
@@ -957,6 +1232,7 @@ function renderSpread3(w, h) {
     [e1Px[0], e1Px[1], PALETTE.gold],
     [e2Px[0], e2Px[1], PALETTE.teal],
   ]) {
+    if ((col === PALETTE.teal) === (state.activeHandle === "e2")) drawKeyRing(px, py, 14);
     ctx.fillStyle = col;
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 2;
@@ -968,7 +1244,7 @@ function renderSpread3(w, h) {
 
   const area = quiltArea(M);
   const mirrorTag = area < 0 ? " (mirrored!)" : "";
-  els.witnessReadout.textContent = `M = [[${M[0][0].toFixed(2)}, ${M[0][1].toFixed(2)}], [${M[1][0].toFixed(2)}, ${M[1][1].toFixed(2)}]] · area = ${area.toFixed(2)}${mirrorTag}`;
+  setReadout(`M = [[${M[0][0].toFixed(2)}, ${M[0][1].toFixed(2)}], [${M[1][0].toFixed(2)}, ${M[1][1].toFixed(2)}]] · area = ${area.toFixed(2)}${mirrorTag}`);
 }
 
 // Spread 4: 3D Cloud Tensor Cube
@@ -1041,7 +1317,7 @@ function renderSpread4(w, h) {
   }
 
   const sample = cloudGrid[2][2][state.p4.inspectZ];
-  els.witnessReadout.textContent = `cloud[2, 2, ${state.p4.inspectZ}] = ${sample.toFixed(3)} · shape = [4, 4, 3] · shear = ${shear.toFixed(2)}`;
+  setReadout(`cloud[2, 2, ${state.p4.inspectZ}] = ${sample.toFixed(3)} · shape = [4, 4, 3] · shear = ${shear.toFixed(2)}`);
 }
 
 // Spread 5: Tensor Field Pond
@@ -1054,16 +1330,14 @@ function renderSpread5(w, h, dt) {
   const sc = Math.min(w, h) * 0.34;
   const swirl = state.p5.swirl;
 
-  const evalVel = (x, y) => {
-    const base = velField(x, y, swirl);
-    if (state.p5.stirCenter.active) {
-      const dx = x - state.p5.stirCenter.x;
-      const dy = y - state.p5.stirCenter.y;
-      const boost = 1.3 * Math.exp(-(dx * dx + dy * dy) * 1.8);
-      return [base[0] - boost * dy, base[1] + boost * dx];
-    }
-    return base;
-  };
+  const finger = state.p5.stirCenter;
+  const evalVel = (x, y) =>
+    finger.active ? pond(x, y, finger.x, finger.y, swirl) : velField(x, y, swirl);
+
+  // With reduced motion the water runs only while the reader stirs it, and just after
+  if (finger.active) state.p5.run = 0.4;
+  else state.p5.run = Math.max(0, state.p5.run - dt);
+  const flowDt = lessMotion.matches && state.p5.run === 0 ? 0 : dt;
 
   // Vector field arrows grid
   for (let gx = -1.35; gx <= 1.36; gx += 0.45) {
@@ -1077,14 +1351,7 @@ function renderSpread5(w, h, dt) {
 
   // Glowing fireflies
   for (const f of state.p5.fireflies) {
-    const [vx, vy] = evalVel(f.x, f.y);
-    f.x += vx * dt * 0.45;
-    f.y += vy * dt * 0.45;
-    const r = Math.hypot(f.x, f.y);
-    if (r > 1.55 || r < 0.12) {
-      f.x *= 0.85 / Math.max(0.1, r);
-      f.y *= 0.85 / Math.max(0.1, r);
-    }
+    [f.x, f.y] = sail([f.x, f.y], evalVel, flowDt * 0.45);
     const fx = cx + f.x * sc;
     const fy = cy - f.y * sc;
     const glow = 0.5 + 0.5 * Math.sin(state.time * 4 + f.phase);
@@ -1096,9 +1363,8 @@ function renderSpread5(w, h, dt) {
 
   // Paper boats advected by vel(x, y)
   for (const b of state.p5.boats) {
+    [b.x, b.y] = sail([b.x, b.y], evalVel, flowDt * 0.55);
     const [vx, vy] = evalVel(b.x, b.y);
-    b.x += vx * dt * 0.55;
-    b.y += vy * dt * 0.55;
     const heading = Math.atan2(-vy, vx);
     const bx = cx + b.x * sc;
     const by = cy - b.y * sc;
@@ -1117,17 +1383,32 @@ function renderSpread5(w, h, dt) {
     ctx.restore();
   }
 
+  // Where the reader is stirring
+  if (finger.active) {
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx + finger.x * sc, cy - finger.y * sc, 16, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   const b0 = state.p5.boats[0];
   const v0 = evalVel(b0.x, b0.y);
-  els.witnessReadout.textContent = `boat = (${b0.x.toFixed(2)}, ${b0.y.toFixed(2)}) · vel(x, y) = [${v0[0].toFixed(2)}, ${v0[1].toFixed(2)}]`;
+  setReadout(`boat = (${b0.x.toFixed(2)}, ${b0.y.toFixed(2)}) · vel(x, y) = [${v0[0].toFixed(2)}, ${v0[1].toFixed(2)}]`);
 }
 
 // Spread 6: Slopes & Gradients ('[x] hill(x))
 function renderSpread6(w, h, dt) {
   if (state.p6.rolling) {
     const force = downhillPush(state.p6.x);
-    state.p6.vx = (state.p6.vx + force * dt * 3.8) * Math.exp(-1.5 * dt);
-    state.p6.x = Math.max(-2.0, Math.min(2.0, state.p6.x + state.p6.vx * dt));
+    if (lessMotion.matches) {
+      // Straight down to the bottom, with no rocking past it
+      state.p6.vx = 0;
+      state.p6.x = clamp(state.p6.x + force * dt * 2.4, REACH.hill);
+    } else {
+      state.p6.vx = (state.p6.vx + force * dt * 3.8) * Math.exp(-1.5 * dt);
+      state.p6.x = clamp(state.p6.x + state.p6.vx * dt, REACH.hill);
+    }
     if (Math.abs(force) < 1e-3 && Math.abs(state.p6.vx) < 1e-3) {
       state.p6.rolling = false;
     }
@@ -1194,13 +1475,15 @@ function renderSpread6(w, h, dt) {
   ctx.fill();
   ctx.stroke();
 
-  els.witnessReadout.textContent = `x = ${mx.toFixed(2)} · '[x] hill(x) = ${g.toFixed(3)} · push = ${push.toFixed(3)}`;
+  setReadout(`x = ${mx.toFixed(2)} · '[x] hill(x) = ${g.toFixed(3)} · push = ${push.toFixed(3)}`);
 }
 
 // Spread 7: Springs & Water Molecule
 function renderSpread7(w, h, dt) {
   const ox = state.p7.oxygen;
-  if (!state.pointerDown) {
+  if (lessMotion.matches && !state.moved.has(6)) {
+    restMolecule();
+  } else if (!state.pointerDown && !state.p7.held) {
     // Finite-difference negative gradient relaxation on water_energy
     const eps = 1e-4;
     const base = computeMoleculeMetrics(ox, state.p7.h1, state.p7.h2).energy;
@@ -1213,16 +1496,25 @@ function renderSpread7(w, h, dt) {
     const gy2 =
       (computeMoleculeMetrics(ox, state.p7.h1, [state.p7.h2[0], state.p7.h2[1] + eps]).energy - base) / eps;
 
-    const damp = Math.exp(-3.4 * dt);
-    state.p7.v1[0] = (state.p7.v1[0] - gx1 * dt * 1.4) * damp;
-    state.p7.v1[1] = (state.p7.v1[1] - gy1 * dt * 1.4) * damp;
-    state.p7.v2[0] = (state.p7.v2[0] - gx2 * dt * 1.4) * damp;
-    state.p7.v2[1] = (state.p7.v2[1] - gy2 * dt * 1.4) * damp;
+    if (lessMotion.matches) {
+      // Ease straight to rest, with no boing
+      const ease = (g) => clamp(-g * dt * 0.16, [-0.04, 0.04]);
+      state.p7.h1 = [state.p7.h1[0] + ease(gx1), state.p7.h1[1] + ease(gy1)];
+      state.p7.h2 = [state.p7.h2[0] + ease(gx2), state.p7.h2[1] + ease(gy2)];
+      state.p7.v1 = [0, 0];
+      state.p7.v2 = [0, 0];
+    } else {
+      const damp = Math.exp(-3.4 * dt);
+      state.p7.v1[0] = (state.p7.v1[0] - gx1 * dt * 1.4) * damp;
+      state.p7.v1[1] = (state.p7.v1[1] - gy1 * dt * 1.4) * damp;
+      state.p7.v2[0] = (state.p7.v2[0] - gx2 * dt * 1.4) * damp;
+      state.p7.v2[1] = (state.p7.v2[1] - gy2 * dt * 1.4) * damp;
 
-    state.p7.h1[0] += state.p7.v1[0] * dt;
-    state.p7.h1[1] += state.p7.v1[1] * dt;
-    state.p7.h2[0] += state.p7.v2[0] * dt;
-    state.p7.h2[1] += state.p7.v2[1] * dt;
+      state.p7.h1[0] += state.p7.v1[0] * dt;
+      state.p7.h1[1] += state.p7.v1[1] * dt;
+      state.p7.h2[0] += state.p7.v2[0] * dt;
+      state.p7.h2[1] += state.p7.v2[1] * dt;
+    }
   }
 
   ctx.fillStyle = PALETTE.navy;
@@ -1282,16 +1574,25 @@ function renderSpread7(w, h, dt) {
   drawSphere(h1Px, 22, PALETTE.teal, "H₁");
   drawSphere(h2Px, 22, PALETTE.teal, "H₂");
 
+  const held = state.activeHandle === "h2" ? h2Px : h1Px;
+  drawKeyRing(held[0], held[1], 28);
+
   const m = computeMoleculeMetrics(ox, state.p7.h1, state.p7.h2);
-  els.witnessReadout.textContent = `r₁=${m.r1.toFixed(2)}, r₂=${m.r2.toFixed(2)} (r₀=1.15) · θ=${m.angleDeg.toFixed(1)}° · E=${m.energy.toFixed(3)}`;
+  setReadout(`r₁=${m.r1.toFixed(2)}, r₂=${m.r2.toFixed(2)} (r₀=1.15) · θ=${m.angleDeg.toFixed(1)}° · E=${m.energy.toFixed(3)}`);
 }
 
 // Spread 8: @ Selection Cozy Fox Valley
 function renderSpread8(w, h, dt) {
-  if (state.p8.seeking && !state.pointerDown) {
+  const waiting = lessMotion.matches && !state.moved.has(7);
+  if (state.p8.seeking && !state.pointerDown && !waiting) {
     const g = valleyGradient(state.p8.foxX);
-    state.p8.foxV = (state.p8.foxV - g * dt * 4.6) * Math.exp(-2.8 * dt);
-    state.p8.foxX += state.p8.foxV * dt;
+    if (lessMotion.matches) {
+      state.p8.foxV = 0;
+      state.p8.foxX -= g * dt * 2.6;
+    } else {
+      state.p8.foxV = (state.p8.foxV - g * dt * 4.6) * Math.exp(-2.8 * dt);
+      state.p8.foxX += state.p8.foxV * dt;
+    }
     if (Math.abs(state.p8.foxX - exactCoziest.x) < 0.002 && Math.abs(state.p8.foxV) < 0.004) {
       state.p8.foxX = exactCoziest.x;
       state.p8.seeking = false;
@@ -1351,7 +1652,7 @@ function renderSpread8(w, h, dt) {
   ctx.fillStyle = PALETTE.gold;
   ctx.font = "700 12px ui-monospace, monospace";
   ctx.textAlign = "center";
-  ctx.fillText(`@ x* = ${exactCoziest.x.toFixed(3)}`, optPx, h * 0.95);
+  ctx.fillText(state.mode === "kid" ? "@" : `@ x* = ${exactCoziest.x.toFixed(3)}`, optPx, h * 0.95);
 
   // Curled geometric storybook fox at foxX
   const fx = xToPx(state.p8.foxX);
@@ -1389,7 +1690,7 @@ function renderSpread8(w, h, dt) {
   }
 
   const curE = valleyEnergy(state.p8.foxX);
-  els.witnessReadout.textContent = `fox x = ${state.p8.foxX.toFixed(3)} · E(x) = ${curE.toFixed(4)} · @ min x* = ${exactCoziest.x.toFixed(4)}`;
+  setReadout(`fox x = ${state.p8.foxX.toFixed(3)} · E(x) = ${curE.toFixed(4)} · @ min x* = ${exactCoziest.x.toFixed(4)}`);
 }
 
 // ============================================================================
@@ -1400,11 +1701,12 @@ let lastTs = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
-  state.time += dt;
+  if (!lessMotion.matches) state.time += dt; // twinkling, waves and bobbing
 
-  const { w, h, dpr } = syncCanvasResolution();
+  const { w, h } = syncCanvasResolution();
   ctx.save();
-  ctx.scale(dpr, dpr);
+  // Fills the last row and column too when the size is not a whole number of pixels
+  ctx.scale(els.canvas.width / w, els.canvas.height / h);
 
   switch (state.spreadIdx) {
     case 0:
@@ -1434,6 +1736,7 @@ function frame(now) {
   }
 
   ctx.restore();
+  announceSettledToy(now);
   requestAnimationFrame(frame);
 }
 
@@ -1446,7 +1749,6 @@ function init() {
     const dot = document.createElement("button");
     dot.type = "button";
     dot.className = "page-dot";
-    dot.setAttribute("role", "tab");
     dot.setAttribute("aria-label", `Page ${s.page}: ${s.title}`);
     dot.title = `Page ${s.page}: ${s.title}`;
     dot.textContent = String(s.page);
@@ -1502,11 +1804,16 @@ function init() {
   buildPrintableBook();
 
   // Resolve initial URL hash #page-1 .. #page-8
-  const match = window.location.hash.match(/^#page-(\d+)$/);
-  const initialIdx = match ? Math.max(0, Math.min(7, Number(match[1]) - 1)) : 0;
-  goToSpread(initialIdx, false);
+  const pageInAddress = () => {
+    const match = window.location.hash.match(/^#page-(\d+)$/);
+    return match ? Number(match[1]) - 1 : 0; // goToSpread keeps it inside the book
+  };
+  setMode("kid");
+  goToSpread(pageInAddress(), false);
+  window.addEventListener("hashchange", () => goToSpread(pageInAddress(), false));
 
   requestAnimationFrame(frame);
 }
 
 init();
+})();

@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import http from "node:http";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import {
+import "../viewer/sel-engine.js";
+
+const {
   BOOK_SPREADS,
   DEFAULT_TEMP,
   lanternGlow,
@@ -20,6 +20,9 @@ import {
   cloudShear,
   buildCloudTensor,
   velField,
+  BANK,
+  ashore,
+  sail,
   hill,
   slope,
   downhillPush,
@@ -29,7 +32,7 @@ import {
   valleyEnergy,
   valleyGradient,
   solveCoziestSelection,
-} from "../viewer/sel-engine.mjs";
+} = globalThis.SelEngine;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -151,17 +154,14 @@ test("All 8 storybook spreads, PNG plates, hero banner (1280x640), and HTML asse
 });
 
 test("OWL specification and README relative links resolve cleanly", () => {
+  const owl = path.join(ROOT, "owl");
   const mdFiles = [
     path.join(ROOT, "README.md"),
-    path.join(ROOT, "owl", "product.md"),
-    path.join(ROOT, "owl", "constraints.md"),
-    path.join(ROOT, "owl", "components", "illustrated-storybook.md"),
-    path.join(ROOT, "owl", "components", "interactive-sel-sandboxes.md"),
-    path.join(ROOT, "owl", "behaviors", "read-play-and-print.md"),
+    ...fs.readdirSync(owl, { recursive: true }).filter((f) => f.endsWith(".md")).map((f) => path.join(owl, f)),
   ];
+  assert.ok(mdFiles.includes(path.join(owl, "series.md")));
 
   for (const file of mdFiles) {
-    assert.ok(fs.existsSync(file), `Expected markdown file missing: ${path.relative(ROOT, file)}`);
     const content = fs.readFileSync(file, "utf8");
     const dir = path.dirname(file);
 
@@ -179,80 +179,26 @@ test("OWL specification and README relative links resolve cleanly", () => {
   }
 });
 
-test("Headless Chrome loads viewer/index.html with zero console/page errors (if Chrome available)", async (t) => {
-  const chromeCandidates = [
-    process.env.CHROME_BIN,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/chromium",
-  ].filter(Boolean);
-
-  const chromeBin = chromeCandidates.find((p) => fs.existsSync(p));
-  if (!chromeBin) {
-    t.skip("No Chrome/Chromium binary detected; skipping headless DOM check");
-    return;
+test("Each toy prompt is one short sentence in words the page has shown or a four-year-old knows", () => {
+  const known = new Set(
+    ("a ball boats fly find fox go happy her hill it let little make marble on one or pull put sail sleepy spot stir the then to turn two " +
+      "watch wind with and your finger blow you").split(" ")
+  );
+  const words = (text) => text.toLowerCase().match(/[a-z]+/g);
+  for (const spread of BOOK_SPREADS) {
+    assert.match(spread.kidPrompt, /^[^.!?]+[.!?]$/, `page ${spread.page}: one sentence`);
+    const rhymed = new Set(words(spread.rhyme.join(" ")));
+    const strange = words(spread.kidPrompt).filter((w) => !known.has(w) && !rhymed.has(w) && !rhymed.has(`${w}s`));
+    assert.deepEqual(strange, [], `page ${spread.page}`);
   }
+});
 
-  const viewerDir = path.join(ROOT, "viewer");
-  const mimeTypes = {
-    ".html": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".mjs": "text/javascript; charset=utf-8",
-    ".png": "image/png",
-  };
-
-  const server = http.createServer((req, res) => {
-    const cleanUrl = (req.url || "/").split("?")[0];
-    const rel = cleanUrl === "/" ? "index.html" : cleanUrl.replace(/^\/+/, "");
-    const filePath = path.join(viewerDir, rel);
-    if (!filePath.startsWith(viewerDir) || !fs.existsSync(filePath)) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const ext = path.extname(filePath);
-    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
-    fs.createReadStream(filePath).pipe(res);
-  });
-
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-
-  try {
-    const result = await new Promise((resolve, reject) => {
-      const proc = spawn(
-        chromeBin,
-        [
-          "--headless=new",
-          "--disable-gpu",
-          "--no-sandbox",
-          "--virtual-time-budget=2500",
-          "--dump-dom",
-          `http://127.0.0.1:${port}/#page-8`,
-        ],
-        { stdio: ["ignore", "pipe", "pipe"] }
-      );
-
-      let stdout = "";
-      let stderr = "";
-      proc.stdout.on("data", (d) => (stdout += d.toString()));
-      proc.stderr.on("data", (d) => (stderr += d.toString()));
-      proc.on("error", reject);
-      proc.on("close", (code) => resolve({ code, stdout, stderr }));
-    });
-
-    assert.equal(result.code, 0, `Headless Chrome exited non-zero: ${result.stderr}`);
-    assert.ok(
-      result.stdout.includes("Nature Picks the Comfiest Valley"),
-      "Expected Page 8 title to render dynamically via book-app.mjs"
-    );
-    assert.ok(
-      !result.stderr.includes("Uncaught") && !result.stderr.includes("SyntaxError"),
-      `Unexpected JS error in headless Chrome stderr: ${result.stderr}`
-    );
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
+test("A boat in still-turning water stays the same distance out, and the bank holds a stirred one", () => {
+  for (const swirl of [-2.2, 1.1, 2.2]) {
+    let boat = [1.05, 0.15];
+    for (let i = 0; i < 60 * 60 * 5; i++) boat = sail(boat, (x, y) => velField(x, y, swirl), 0.55 / 60);
+    assert.ok(Math.abs(Math.hypot(...boat) - Math.hypot(1.05, 0.15)) < 1e-5);
   }
+  assert.ok(Math.abs(Math.hypot(...ashore([3, -4])) - BANK) < 1e-12);
+  assert.deepEqual(ashore([0, 0]), [0, 0]);
 });

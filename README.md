@@ -52,7 +52,7 @@ coziest via lbfgs
 - **🧸 Kid Mode & 🔭 Parent / Scientist Mode** — Read gentle four-line rhyming stanzas, then flip open the live `.sel` card to explore ranks, norms, determinants, derivatives, and `argmin` witnesses.
 - **🔊 Read Aloud Narrator** — Built-in Web Speech storybook narration with automatic stop on page turn or tab close.
 - **🖨️ Print Book (`@media print`)** — Click **Print Book** to lay out the cover and all 8 illustrated spreads onto crisp, ink-friendly paper or PDF pages.
-- **⌨️ Tactile Everywhere** — Flip pages with `←` / `→` arrow keys, page dots, or touch swipes on phone, iPad, or desktop—zero build step, zero external dependencies.
+- **⌨️ Tactile Everywhere** — Flip pages with `←` / `→` arrow keys, page dots, or touch swipes on phone, iPad, or desktop. Press `Tab` to reach a toy and move it with the same arrow keys. It needs zero build step and zero external dependencies.
 
 ---
 
@@ -62,9 +62,11 @@ coziest via lbfgs
 # Run mathematical, asset, OWL spec link, and headless browser tests
 node --test tests/*.test.mjs
 
-# Serve the interactive picture book locally
+# Read the book: open viewer/index.html, or serve it
 npx serve viewer
 ```
+
+The tests also run `sel/book.sel` itself, which needs `pip install selection-calculus`. Without it, that one check is skipped on your machine; CI always runs it.
 
 Architecture and behavioral invariants live in [`owl/product.md`](owl/product.md) and [`owl/constraints.md`](owl/constraints.md).
 

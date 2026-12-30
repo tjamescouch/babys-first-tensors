@@ -27,7 +27,7 @@ each book is for a child a little older than the last. the ages here and below a
 | 7 to 8 | Symmetries, Topologies | 6 lines, at most `70` words | do steps in order, and look back at the start |
 | 9 to 11 | Probabilities, Harmonics, Orbits | 8 lines, at most `90` words | guess first, then try, then change one thing and try again |
 
-- a toy prompt is one sentence, and uses only words a child of that book's age knows. a new word is shown in the picture and named in the rhyme before a prompt uses it. [partial: book one's prompts say "basis handles", "preset", "high-altitude wind shear" and "hydrogen atom"]
+- a toy prompt is one sentence, and uses only words a child of that book's age knows. a new word is shown in the picture and named in the rhyme before a prompt uses it.
 - an older book may use longer words and finer movements, but never more pages or more than one idea.
 
 ## one shelf
