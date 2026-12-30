@@ -34,10 +34,10 @@ each book is for a child a little older than the last. the ages here and below a
 
 every book lives in this repository.
 
-- one reader opens every book, with the same page turning, read-aloud, grown-ups' card and printing. [not-implemented: the reader knows only book one]
-- a shelf shows every finished book's cover, title and age, youngest first, and one tap opens a book. [not-implemented: there is only one book to choose]
-- every link to book one that works today, with or without `#page-1` to `#page-8`, still opens the same page of book one. [not-implemented: nothing tests this yet, and it matters once there is a shelf]
-- each book has its own link for every page, and `Print Book` prints only the open book. [not-implemented: waiting on a second book]
+- one reader opens every book, with the same page turning, read-aloud, grown-ups' card and printing.
+- a shelf shows every finished book's cover, title and age, youngest first, and one tap opens a book. it is at `#shelf`, and every book links to it.
+- every link to book one that works today, with or without `#page-1` to `#page-8`, still opens the same page of book one.
+- each book has its own link for every page, such as `#primes/page-1`, and `Print Book` prints only the open book.
 
 ## the next books
 

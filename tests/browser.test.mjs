@@ -75,6 +75,50 @@ test("opens every page from a web server, past either end, and from a changed ad
   });
 });
 
+/** A tiny second book, so the reader is tested with more than one */
+const SECOND_BOOK = `
+  window.dragged = 0;
+  Reader.addBook({
+    id: "second", title: "A Second Book", age: "3", tagline: "Two pages", coverSub: "", cover: "hero.png", coverAlt: "A cover",
+    selFile: "sel/second.sel",
+    spreads: [1, 2].map((page) => ({ page, rankBadge: "", shapeBadge: "", title: "Second book, page " + page, subtitle: "", image: "hero.png",
+      imageAlt: "A picture", rhyme: ["One"], kidPrompt: "Go!", scientistNote: "", selSnippet: "", selUnicode: "" })),
+    toys: [0, 1].map(() => ({ name: "Toy", keys: "", move() {}, say: () => "Moved" })),
+    mountControls() { document.getElementById("toy-controls").innerHTML = ""; }, drag() { dragged++; }, release() {}, letGoOfKeys() {}, draw() {},
+  });`;
+
+test("the shelf shows every book, youngest first, and one tap opens one with its own links and print", options, async () => {
+  await reading("#shelf", {}, async (p) => {
+    await p.run(`${SECOND_BOOK} location.hash = "#page-1"`);
+    await sleep(80);
+    await p.run(`document.querySelector('a[href="#shelf"]').click()`);
+    await sleep(80);
+    assert.deepEqual(await p.run(`[...document.querySelectorAll(".shelf-book")].map((a) => [a.querySelector("strong").textContent, a.querySelector(".shelf-age").textContent, a.querySelector("img").naturalWidth > 0])`), [
+      ["A Second Book", "Age 3", true],
+      ["Baby’s First Tensors", "Age 4", true],
+    ]);
+    assert.equal(await p.run(`document.getElementById("toy-canvas").checkVisibility()`), false);
+
+    await p.run(`document.querySelector(".shelf-book").click()`);
+    await sleep(80);
+    assert.equal(await p.run("location.hash"), "#second/page-1");
+    assert.equal(await p.run("document.title.startsWith('A Second Book')"), true);
+    assert.equal(await p.run(`document.querySelectorAll(".page-dot").length`), 2);
+    await p.run(press("btn-next"));
+    assert.equal(await p.run("location.hash"), "#second/page-2");
+    await p.drag("#toy-canvas", [0.5, 0.5], [0.6, 0.6]);
+    assert.ok((await p.run("dragged")) > 0);
+    assert.deepEqual(await p.run(`[...document.querySelectorAll(".print-spread h2")].map((h) => h.textContent)`), ["Second book, page 1", "Second book, page 2"]);
+
+    for (const [hash, title] of [["#page-3", "A Quilt Full of Squares"], ["#second/page-99", "Second book, page 2"], ["#nobook/page-3", "One Little Number"]]) {
+      await p.run(`location.hash = "${hash}"`);
+      await sleep(80);
+      assert.equal(await p.run(text("spread-title")), title, hash);
+    }
+    assert.equal(await p.run(`document.querySelectorAll(".print-spread").length`), 8, "only the open book prints");
+  });
+});
+
 test("opens straight from disk", options, async () => {
   const p = await chrome.open(pathToFileURL(path.join(VIEWER, "index.html")).href + "#page-3");
   assert.equal(await p.run(text("spread-title")), "A Quilt Full of Squares");
@@ -244,9 +288,9 @@ test("a screen reader hears each page once, and a toy's new value once it settle
 
 test("every button, link, slider and page dot is at least 44 px each way, with no sideways scrolling", options, async () => {
   for (const width of [1280, 375]) {
-    for (let page = 1; page <= 8; page++) {
-      await reading(`#page-${page}`, { width }, async (p) => {
-        const small = await p.run(`[...document.querySelectorAll("button, a, input")].map((el) => [el.textContent.trim() || el.id, el.getBoundingClientRect()])
+    for (const page of [1, 2, 3, 4, 5, 6, 7, 8, "shelf"]) {
+      await reading(page === "shelf" ? "#shelf" : `#page-${page}`, { width }, async (p) => {
+        const small = await p.run(`[...document.querySelectorAll("button, a, input")].filter((el) => el.checkVisibility()).map((el) => [el.textContent.trim() || el.id, el.getBoundingClientRect()])
           .filter(([, r]) => r.width < 43.99 || r.height < 43.99).map(([name, r]) => name + " " + r.width + "x" + r.height)`);
         assert.deepEqual(small, [], `page ${page} at ${width} px`);
         for (const mode of ["btn-mode-kid", "btn-mode-scientist"]) {
@@ -285,6 +329,7 @@ test("text stands out from its background by at least 4.5:1", options, async () 
     }
     return out;
   })()`;
+  await reading("#shelf", {}, async (p) => assert.deepEqual(await p.run(faint), [], "the shelf"));
   for (const mode of ["btn-mode-kid", "btn-mode-scientist"]) {
     for (const page of [1, 3, 8]) {
       await reading(`#page-${page}`, {}, async (p) => {

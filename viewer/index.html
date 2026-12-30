@@ -17,13 +17,13 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">✦</span>
       <div>
-        <h1 class="brand-title">Baby’s First Tensors</h1>
+        <h1 id="brand-title" class="brand-title">Baby’s First Tensors</h1>
         <p class="brand-sub">An Interactive Picture Book Powered by <code>.sel</code></p>
       </div>
     </div>
 
     <div class="toolbar-actions">
-      <div class="mode-switch" role="group" aria-label="Reading Mode">
+      <div class="mode-switch for-reading" role="group" aria-label="Reading Mode">
         <button id="btn-mode-kid" class="mode-btn active" type="button" aria-pressed="true" title="Warm rhyming picture-book story">
           🧸 Kid Mode
         </button>
@@ -32,14 +32,18 @@
         </button>
       </div>
 
-      <button id="btn-read-aloud" class="action-btn" type="button" aria-pressed="false" title="Read this spread aloud">
+      <button id="btn-read-aloud" class="action-btn for-reading" type="button" aria-pressed="false" title="Read this spread aloud">
         <span id="read-aloud-icon" aria-hidden="true">🔊</span>
         <span id="read-aloud-label">Read Aloud</span>
       </button>
 
-      <button id="btn-print-book" class="action-btn action-btn-secondary" type="button" title="Print all 8 illustrated spreads on paper or save as PDF">
+      <button id="btn-print-book" class="action-btn action-btn-secondary for-reading" type="button" title="Print this whole book on paper or save as PDF">
         🖨️ Print Book
       </button>
+
+      <a class="action-btn for-reading" href="#shelf" title="Choose another book">
+        📚 All Books
+      </a>
 
       <a class="action-btn action-btn-ghost" href="https://github.com/tjamescouch/babys-first-tensors" target="_blank" rel="noopener noreferrer" title="View source &amp; sel/book.sel on GitHub">
         GitHub ↗
@@ -50,6 +54,11 @@
 
   <!-- Says each page once when it turns, and a toy's new value once it settles -->
   <div id="announcer" class="visually-hidden" role="status" aria-atomic="true"></div>
+
+  <main class="stage no-print" id="shelf" hidden>
+    <h2 class="shelf-title">Choose a book</h2>
+    <ul id="shelf-books" class="shelf-books"></ul>
+  </main>
 
   <main class="stage no-print" id="interactive-stage">
     <article class="book-open" id="book-spread">
@@ -73,7 +82,7 @@
 
         <div id="scientist-drawer" class="scientist-card" hidden>
           <div class="scientist-card-head">
-            <span class="scientist-tag">Selection Calculus · <code>sel/book.sel</code></span>
+            <span class="scientist-tag">Selection Calculus · <code id="sel-file">sel/book.sel</code></span>
             <code id="spread-sel-unicode" class="sel-unicode"></code>
           </div>
           <pre class="sel-code"><code id="spread-sel-code"></code></pre>
@@ -124,6 +133,7 @@
   <section id="print-edition" class="print-only" aria-label="Printable 8-Page Storybook Edition"></section>
 
   <script src="sel-engine.js"></script>
-  <script src="book-app.js"></script>
+  <script src="reader.js"></script>
+  <script src="tensors.js"></script>
 </body>
 </html>
