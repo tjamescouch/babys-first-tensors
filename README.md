@@ -26,6 +26,16 @@
 
 Toggle **🔭 Parent / Scientist `.sel`** on any spread to inspect the exact Selection Calculus equations and live tensor witnesses running underneath the illustrations:
 
+```math
+\begin{aligned}
+\mathrm{vel}(x,y)&=\big[-\mathrm{swirl}\;y,\ \ \mathrm{swirl}\;x\big] \\
+\mathrm{hill}(x)&=0.14\,x^4-0.55\,x^2+0.22\,x+0.90,\qquad \mathrm{slope}(x)=\frac{d}{dx}\,\mathrm{hill}(x) \\
+\mathrm{water\_energy}(r_1,r_2,\mathrm{cos\_theta})&=k_{\mathrm{bond}}(r_1-r_0)^2+k_{\mathrm{bond}}(r_2-r_0)^2+4.5\,(\mathrm{cos\_theta}+0.25)^2 \\
+\mathrm{energy}(x)&=0.18\,(x-0.65)^4+0.42\,(x-0.65)^2-0.16\,x+0.55 \\
+\mathrm{coziest}&=\arg\min_{x\in\mathbb R}\ \mathrm{energy}(x)
+\end{aligned}
+```
+
 ```sel
 -- Rank 0 → Rank 3 Tensors
 temp : R
